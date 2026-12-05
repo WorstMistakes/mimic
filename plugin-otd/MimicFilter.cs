@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 using System.Numerics;
@@ -21,7 +22,9 @@ namespace MimicOTD
         private UdpClient _udp;
         private Timer _infoTimer;
         private readonly object _lock = new object();
-        private long _lastSendTicks;
+        private long _lastSendTicks = long.MinValue / 2;
+        // Reloj de alta resolución: Environment.TickCount64 avanza de a ~15,6 ms en Windows
+        private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
         // Antes de transformar: las posiciones llegan en unidades crudas de la tableta.
         public PipelinePosition Position => PipelinePosition.PreTransform;
@@ -87,9 +90,9 @@ namespace MimicOTD
             else if (report is IAbsolutePositionReport abs)
             {
                 // Limita la frecuencia para no saturar (los cambios de rango siempre pasan)
-                long now = Environment.TickCount64;
-                int minMs = MaxRate > 0 ? Math.Max(1, 1000 / MaxRate) : 0;
-                if (now - Interlocked.Read(ref _lastSendTicks) < minMs) return;
+                long now = Clock.ElapsedTicks;
+                long minTicks = MaxRate > 0 ? Stopwatch.Frequency / MaxRate : 0;
+                if (now - Interlocked.Read(ref _lastSendTicks) < minTicks) return;
                 Interlocked.Exchange(ref _lastSendTicks, now);
 
                 var d = t.Properties.Specifications.Digitizer;
