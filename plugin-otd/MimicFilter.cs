@@ -9,14 +9,14 @@ using OpenTabletDriver.Plugin.Attributes;
 using OpenTabletDriver.Plugin.Output;
 using OpenTabletDriver.Plugin.Tablet;
 
-namespace TabletTrackerOTD
+namespace MimicOTD
 {
     /// <summary>
     /// Filtro de OpenTabletDriver que no modifica nada: solo copia la posición real del lápiz
-    /// (en milímetros), la presión y la proximidad, y las envía por UDP local a Tablet Tracker.
+    /// (en milímetros), la presión y la proximidad, y las envía por UDP local a mimic.
     /// </summary>
-    [PluginName("Tablet Tracker (overlay OBS)")]
-    public class TabletTrackerFilter : IPositionedPipelineElement<IDeviceReport>, IDisposable
+    [PluginName("mimic (overlay OBS)")]
+    public class MimicFilter : IPositionedPipelineElement<IDeviceReport>, IDisposable
     {
         private UdpClient _udp;
         private Timer _infoTimer;
@@ -30,7 +30,7 @@ namespace TabletTrackerOTD
         public TabletReference Tablet { get; set; }
 
         [Property("Puerto UDP"), DefaultPropertyValue(7374),
-         ToolTip("Puerto donde escucha Tablet Tracker. Déjalo en 7374 salvo que lo hayas cambiado en la app.")]
+         ToolTip("Puerto donde escucha mimic. Déjalo en 7374 salvo que lo hayas cambiado en la app.")]
         public int Port { get; set; } = 7374;
 
         [Property("Envíos por segundo"), DefaultPropertyValue(240),

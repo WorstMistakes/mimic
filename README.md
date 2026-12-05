@@ -37,7 +37,7 @@ The .exe is not signed yet, so Windows may show "Windows protected your PC": cli
 ### First steps
 
 1. Open mimic. An icon appears next to the clock: pink when everything works, grey if the driver or tosu is missing.
-2. OpenTabletDriver users: run `instalar-plugin-otd.bat` (the installer can do it), restart OTD and enable the **Tablet Tracker** filter.
+2. OpenTabletDriver users: run `instalar-plugin-otd.bat` (the installer can do it), restart OTD and enable the **mimic (overlay OBS)** filter.
 3. Right-click the icon › **Copy URL for OBS**. In OBS add a **Browser Source** with that URL and the size Customize shows (for example 640 × 360).
 4. Right-click › **Customize** to change colors, images, layout and language (English / Español).
 

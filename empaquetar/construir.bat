@@ -32,7 +32,7 @@ echo [2/4] Empaquetando mimic.exe con PyInstaller ...
 
 rem Plugin de OpenTabletDriver y su instalador, al lado del exe
 if not exist "dist\mimic\plugin-otd" mkdir "dist\mimic\plugin-otd"
-copy /y plugin-otd\compilado\TabletTrackerOTD.dll "dist\mimic\plugin-otd\" >nul
+copy /y plugin-otd\compilado\MimicOTD.dll "dist\mimic\plugin-otd\" >nul
 copy /y empaquetar\instalar-plugin-otd.bat "dist\mimic\" >nul
 
 echo [3/4] Armando el zip portable ...
