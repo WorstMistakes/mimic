@@ -9,11 +9,29 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::detect;
+use crate::tosu;
 use crate::paths;
 use crate::settings;
 use crate::state::State;
 
 const MAX_UPLOAD: usize = 15 * 1024 * 1024;
+
+static LAST_SAVED: std::sync::Mutex<Option<(String, Instant, Value)>> = std::sync::Mutex::new(None);
+
+/// Fecha y hora local para el nombre del archivo (AAAA-MM-DD_HH-MM-SS).
+fn now_stamp() -> String {
+    #[cfg(windows)]
+    unsafe {
+        let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
+        windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
+        return format!("{:04}-{:02}-{:02}_{:02}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    }
+    #[cfg(not(windows))]
+    {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        format!("{secs}")
+    }
+}
 const IMG_EXT: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 
 pub struct Request {
@@ -225,7 +243,7 @@ fn ext_of(n: &str) -> String {
 }
 
 /// Última partida guardada, o nada (el overlay muestra su propio ejemplo).
-fn last_session() -> Value {
+fn last_session(st: &State) -> Value {
     let dir = paths::data("sesiones");
     let files = list_dir(&dir, |n| n.ends_with(".json"));
     if let Some(last) = files.last() {
@@ -235,7 +253,73 @@ fn last_session() -> Value {
             }
         }
     }
-    json!({"summary": null, "ejemplo": true})
+    example_session(st)
+}
+
+/// Generador simple y repetible (siempre el mismo ejemplo).
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn uniform(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.next()
+    }
+    fn gauss(&mut self, mu: f64, sigma: f64) -> f64 {
+        let (u1, u2) = (self.next().max(1e-12), self.next());
+        mu + sigma * (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
+}
+
+/// Partida de ejemplo para ver cómo queda el panel antes de jugar.
+fn example_session(st: &State) -> Value {
+    let cfg = st.inner.lock().unwrap().cfg.clone();
+    let (fw, fh, aw, ah, acx, acy) = match &cfg {
+        Some(c) => (c.full_w, c.full_h, c.area.w, c.area.h, c.area.cx, c.area.cy),
+        None => (152.0, 95.0, 60.0, 34.0, 76.0, 47.5),
+    };
+    let mut rnd = Rng(0x9E37_79B9_7F4A_7C15);
+    let cell = 1.0;
+    let (cols, rows) = ((fw / cell).ceil().max(1.0) as usize, (fh / cell).ceil().max(1.0) as usize);
+    let mut grid = vec![0u32; cols * rows];
+    // Movimiento de ejemplo: saltos entre varias zonas + recorridos
+    let spots: Vec<(f64, f64)> = (0..7).map(|_| (rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35))).collect();
+    for i in 0..20000 {
+        let (sx, sy) = if rnd.next() < 0.7 { spots[i % spots.len()] } else { (rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4)) };
+        let x = rnd.gauss(acx + sx * aw, aw / 18.0);
+        let y = rnd.gauss(acy + sy * ah, ah / 18.0);
+        if x >= 0.0 && y >= 0.0 {
+            let (c, r) = ((x / cell) as usize, (y / cell) as usize);
+            if c < cols && r < rows {
+                grid[r * cols + c] += 1;
+            }
+        }
+    }
+    let mut misses = vec![];
+    let mut total = 0.0;
+    for _ in 0..5 {
+        let (ox, oy) = (acx + rnd.uniform(-0.45, 0.45) * aw, acy + rnd.uniform(-0.45, 0.45) * ah);
+        let (px, py) = (ox + rnd.uniform(-4.0, 4.0), oy + rnd.uniform(-4.0, 4.0));
+        let d = ((ox - px).powi(2) + (oy - py).powi(2)).sqrt();
+        total += d;
+        misses.push(json!({"obj": [ox, oy], "pen": [px, py], "dist": (d * 100.0).round() / 100.0}));
+    }
+    let (x0, x1, y0, y1) = (acx - aw * 0.4, acx + aw * 0.4, acy - ah * 0.4, acy + ah * 0.4);
+    let points: Vec<Value> = (0..400)
+        .map(|_| json!([(rnd.gauss(0.13, 0.38) * 1000.0).round() / 1000.0, (rnd.gauss(0.08, 0.38) * 1000.0).round() / 1000.0]))
+        .collect();
+    json!({"ejemplo": true, "summary": {
+        "title": "Artista - Canción de ejemplo [Insane]", "mods": "HD", "cellMm": cell, "cols": cols, "rows": rows,
+        "grid": grid, "max": grid.iter().max().copied().unwrap_or(0),
+        "used": {"x0": x0, "x1": x1, "y0": y0, "y1": y1, "w": x1 - x0, "h": y1 - y0}, "usedPct": 64.0,
+        "date": "ejemplo", "misses": misses, "hits": {"300": 412, "100": 23, "50": 2, "0": 5},
+        "map": {"stars": 6.42, "bpm": 234, "cs": 4, "ar": 9.8, "od": 9.8, "hp": 6},
+        "missDistAvg": (total / 5.0 * 100.0).round() / 100.0, "samples": 6000,
+        "aim": {"hits": 400, "radiusMm": 2.6, "avgMm": 1.1, "medianMm": 0.9, "biasMm": [0.35, 0.2], "spreadMm": 1.0,
+                "insidePct": 91.0, "timingUsed": true, "points": points}}})
 }
 
 /// Explorador de archivos de Windows para elegir el config.xml.
@@ -268,10 +352,14 @@ fn handle_get(st: &State, req: &Request) -> Option<Resp> {
         "/" | "/overlay" | "/overlay/" => Resp::file(&ov.join("index.html")),
         "/personalizar" | "/personalizar/" => Resp::file(&ov.join("personalizar.html")),
         "/api/settings" => Resp::json(&st.settings()),
-        "/api/ultima-sesion" => Resp::json(&last_session()),
+        "/api/ultima-sesion" => Resp::json(&last_session(st)),
         // Skin, fondo y estado de tosu: el overlay los pide directo a tosu
         "/api/skin" => Resp::json(&json!({"skin": null})),
-        "/api/tosu" => Resp::json(&json!({"conectado": false, "estado": null, "grabando": false, "hayResumen": false, "nativo": true})),
+        "/api/tosu" => {
+            let s = st.settings();
+            let on = s.get("tosuActivado").and_then(Value::as_bool).unwrap_or(true) && tosu::is_open(settings::str_of(&s, "tosu"));
+            Resp::json(&json!({"conectado": on, "nativo": true}))
+        }
         "/api/imagenes" => {
             let v: Vec<String> = list_dir(&paths::data("imagenes"), |n| IMG_EXT.contains(&ext_of(n).as_str()))
                 .into_iter()
@@ -298,11 +386,41 @@ fn handle_get(st: &State, req: &Request) -> Option<Resp> {
                     return None;
                 }
                 Resp::file(&inside(&paths::data("sesiones"), rel)?)
+            } else if let Some(rest) = p.strip_prefix("/tosu/") {
+                // Archivos de tosu (.osu, fondo, skin) para las páginas servidas por mimic
+                if !rest.starts_with("files/") {
+                    return None;
+                }
+                let s = st.settings();
+                let qs: Vec<String> = req.query.iter().map(|(k, v)| format!("{}={}", url_encode(k), url_encode(v))).collect();
+                let path = format!("/{}{}", url_encode_path(rest), if qs.is_empty() { String::new() } else { format!("?{}", qs.join("&")) });
+                match tosu::get(settings::str_of(&s, "tosu"), &path) {
+                    Some(u) => Resp { code: u.code, ctype: u.ctype, body: u.body, extra: vec![] },
+                    None => Resp::err("tosu no está abierto", 404),
+                }
             } else {
-                return None;
+                // Archivos del overlay también desde la raíz (fonts/, i18n.js, juego.js…)
+                let f = inside(&ov, p)?;
+                if !f.is_file() {
+                    return None;
+                }
+                Resp::file(&f)
             }
         }
     })
+}
+
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn url_encode_path(s: &str) -> String {
+    s.split('/').map(url_encode).collect::<Vec<_>>().join("/")
 }
 
 fn handle_post(st: &State, req: &Request) -> Resp {
@@ -395,18 +513,48 @@ fn handle_post(st: &State, req: &Request) -> Resp {
             st.apply_settings(cur);
             Resp::json(&json!({"ok": true, "style": style}))
         }
-        // El overlay manda el resumen al terminar una partida
+        // El overlay manda el resumen al terminar una partida; con varios overlays abiertos se guarda una vez
         "/api/sesion" => {
             let data = body_json();
-            if !data.is_object() {
+            let Some(mut summary) = data.get("summary").filter(|v| v.is_object()).cloned() else {
                 return Resp::err("Resumen no válido", 400);
+            };
+            let title = summary.get("title").and_then(Value::as_str).unwrap_or("partida").to_string();
+            {
+                let mut last = LAST_SAVED.lock().unwrap();
+                if let Some((t, when, bg)) = last.as_ref() {
+                    if *t == title && when.elapsed() < Duration::from_secs(60) {
+                        return Resp::json(&json!({"ok": true, "repetida": true, "bg": bg}));
+                    }
+                }
+                *last = Some((title.clone(), Instant::now(), Value::Null));
             }
             let dir = paths::data("sesiones");
             let _ = std::fs::create_dir_all(&dir);
-            let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-            let name = format!("sesion-{secs}.json");
-            match std::fs::write(dir.join(&name), serde_json::to_string_pretty(&data).unwrap_or_default()) {
-                Ok(_) => Resp::json(&json!({"ok": true, "archivo": name})),
+            let safe: String = title.chars().filter(|c| c.is_alphanumeric() || " -_[]()".contains(*c)).take(80).collect();
+            let safe = if safe.trim().is_empty() { "partida".to_string() } else { safe.trim().to_string() };
+            let name = format!("{}_{safe}", now_stamp());
+            // Copia el fondo del mapa junto a la sesión (así se sigue viendo aunque borres el mapa)
+            let mut bg = Value::Null;
+            if let Some(path) = data.get("bg").and_then(Value::as_str).filter(|p| p.starts_with("/files/beatmap/")) {
+                if let Some(u) = tosu::get(settings::str_of(&st.settings(), "tosu"), path) {
+                    let ext = match u.ctype.as_str() {
+                        t if t.contains("png") => "png",
+                        t if t.contains("webp") => "webp",
+                        t if t.contains("gif") => "gif",
+                        _ => "jpg",
+                    };
+                    if u.code == 200 && !u.body.is_empty() && std::fs::write(dir.join(format!("{name}.{ext}")), &u.body).is_ok() {
+                        bg = json!(format!("sesiones/{name}.{ext}"));
+                    }
+                }
+            }
+            summary["bg"] = bg.clone();
+            if let Some(l) = LAST_SAVED.lock().unwrap().as_mut() {
+                l.2 = bg.clone();
+            }
+            match std::fs::write(dir.join(format!("{name}.json")), summary.to_string()) {
+                Ok(_) => Resp::json(&json!({"ok": true, "archivo": format!("{name}.json"), "bg": bg})),
                 Err(e) => Resp::err(&e.to_string(), 400),
             }
         }

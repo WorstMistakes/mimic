@@ -239,6 +239,9 @@ impl State {
             "config": g.cfg.as_ref().map(|c| c.to_json(plugin_active)),
             "error": g.cfg_error,
             "style": g.settings.get("style").cloned().unwrap_or(json!({})),
+            "tosu": settings::str_of(&g.settings, "tosu"),
+            "tosuActivado": g.settings.get("tosuActivado").and_then(Value::as_bool).unwrap_or(true),
+            "primary": primary_offset(),
         })
     }
 
@@ -276,4 +279,15 @@ impl State {
 fn demo_cursor(t0: Instant) -> (f64, f64) {
     let t = t0.elapsed().as_secs_f64();
     (960.0 + 700.0 * (t * 1.3).sin(), 540.0 + 380.0 * (t * 2.6).sin())
+}
+
+/// Dónde empieza el monitor principal dentro del escritorio virtual (osu! en pantalla completa va ahí).
+pub fn primary_offset() -> [i32; 2] {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN};
+        return [-GetSystemMetrics(SM_XVIRTUALSCREEN), -GetSystemMetrics(SM_YVIRTUALSCREEN)];
+    }
+    #[allow(unreachable_code)]
+    [0, 0]
 }

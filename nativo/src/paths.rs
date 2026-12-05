@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+#[allow(dead_code)]
 pub struct Paths {
     pub app_dir: PathBuf,
     pub res: PathBuf,

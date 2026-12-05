@@ -1,0 +1,39 @@
+# Arma mimic-setup.exe y mimic-portable.zip en Windows.
+# Con cada etiqueta v* (por ejemplo v0.2.0) además publica un Release con los dos archivos.
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build
+        shell: cmd
+        run: empaquetar\construir.bat /sinpausa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mimic
+          path: |
+            salida/mimic-setup.exe
+            salida/mimic-portable.zip
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            salida/mimic-setup.exe
+            salida/mimic-portable.zip

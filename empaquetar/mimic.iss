@@ -1,6 +1,6 @@
 ; mimic - instalador (Inno Setup 6). Lo arma construir.bat; no hace falta abrirlo a mano.
 #define AppName "mimic"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 
 [Setup]
 AppId={{7C1E0B6A-3F2D-4B8E-9C61-6D5A2E1F0A11}
@@ -41,6 +41,10 @@ es.AbrirAhora=Abrir mimic ahora
 Name: "inicio"; Description: "{cm:TareaInicio}"; GroupDescription: "{cm:Opciones}"
 Name: "otd"; Description: "{cm:TareaOtd}"; GroupDescription: "{cm:Opciones}"; Check: OtdInstalado
 Name: "escritorio"; Description: "{cm:TareaEscritorio}"; GroupDescription: "{cm:Opciones}"; Flags: unchecked
+
+[InstallDelete]
+; Restos de la versión en Python (0.1)
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "..\dist\mimic\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

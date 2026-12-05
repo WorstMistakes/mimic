@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>mimic</title>
-<link rel="stylesheet" href="/overlay/fonts/fonts.css">
-<script src="/overlay/i18n.js"></script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<script src="i18n.js"></script>
+<script src="juego.js"></script>
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; }
   canvas { display: block; }
@@ -29,7 +30,7 @@ const images = {};
 // (el navegador de OBS lo soporta) y se dibujan en un lienzo propio; si no se puede, queda la imagen quieta.
 function img(src) {
   if (!src) return null;
-  const url = src.startsWith('http') ? src : '/' + src.replace(/^\/+/, '');
+  const url = src.startsWith('http') || src.startsWith('/tosu/') ? src : MimicGame.MIMIC + '/' + src.replace(/^\/+/, '');
   if (!images[src]) {
     const ext = url.split('?')[0].split('.').pop().toLowerCase();
     if ((ext === 'gif' || ext === 'webp') && 'ImageDecoder' in window) images[src] = new AnimImage(url);
@@ -371,15 +372,14 @@ function pointAlong(path, f) {
 }
 // ---------- Skin de osu!: hitcircle, approach circle, números, bola del slider y colores de combo de tu skin
 let SKIN = null, skinName = null;
-function loadSkin(name) {
+// La skin la lee juego.js desde tosu (skin.ini y qué imágenes tiene)
+function loadSkin(d) {
+  const name = d ? d.skin : null;
   if (name === skinName) return; skinName = name; SKIN = null; TINT.clear();
-  if (!name) return;
-  fetch('/api/skin').then(r => r.json()).then(d => {
-    if (!d.skin) return;
-    const files = {};
-    for (const [n, f] of Object.entries(d.files)) { const i = new Image(); i.src = f.url + '?s=' + encodeURIComponent(d.skin); files[n] = { img: i, hd: f.hd }; }
-    SKIN = { ...d, files };
-  }).catch(() => {});
+  if (!d) return;
+  const files = {};
+  for (const [n, f] of Object.entries(d.files)) { const i = new Image(); i.src = f.url + (f.url.includes('?') ? '&' : '?') + 's=' + encodeURIComponent(name); files[n] = { img: i, hd: f.hd }; }
+  SKIN = { ...d, files };
 }
 const skinImg = n => { const f = SKIN && SKIN.files[n]; return f && f.img.complete && f.img.naturalWidth ? f : null; };
 // Imagen teñida con el color del combo (como hace osu! con el hitcircle y el approach circle)
@@ -928,10 +928,21 @@ function drawResultsPanel(P) {
   ctx.restore();
 }
 
+// Mensajes: config y lápiz llegan de mimic.exe (/events); session, notes, hits y clock, de juego.js (tosu)
 function connect() {
-  const es = new EventSource('/events');
+  const es = new EventSource(MimicGame.MIMIC + '/events');
   es.onmessage = ev => {
     const d = JSON.parse(ev.data);
+    if (d.type === 'config') MimicGame.setConfig(d);
+    else if (d.type === 'pen') MimicGame.pen(d);
+    onData(d);
+  };
+  es.onerror = () => { aviso.style.display = 'block'; aviso.textContent = I18N.tr('Sin conexión con mimic (¿está abierta la app?)'); };
+  es.onopen = () => { if (aviso.textContent.startsWith('Sin conexión') || aviso.textContent.startsWith('No connection')) aviso.style.display = 'none'; };
+  MimicGame.start(onData);
+}
+function onData(d) {
+  {
     if (d.type === 'config') {
       style = d.style || {}; I18N.setLang(style.idioma || 'auto');
       cfg = d.config;
@@ -940,7 +951,7 @@ function connect() {
       trail = [];
       resize();
     } else if (d.type === 'session') {
-      loadSkin(d.skin || null);
+      loadSkin(d.skinInfo || null);
       if (params.get('prueba') === 'resultados') return;
       session = d;
       resize();
@@ -958,9 +969,7 @@ function connect() {
       const max = S('estela', 25);
       while (trail.length > max) trail.shift();
     }
-  };
-  es.onerror = () => { aviso.style.display = 'block'; aviso.textContent = I18N.tr('Sin conexión con mimic (¿está abierta la app?)'); };
-  es.onopen = () => { if (aviso.textContent.startsWith('Sin conexión') || aviso.textContent.startsWith('No connection')) aviso.style.display = 'none'; };
+  }
 }
 // Vista previa desde la página de personalización (sin guardar)
 window.addEventListener('message', e => {
@@ -972,7 +981,7 @@ connect();
 draw();
 // ?prueba=resultados: muestra siempre el resumen de la última partida (para acomodar el overlay en OBS)
 if (params.get('prueba') === 'resultados') {
-  const load = () => fetch('/api/ultima-sesion').then(r => r.json()).then(d => { session = { type: 'session', show: true, summary: d.summary }; });
+  const load = () => fetch(MimicGame.MIMIC + '/api/ultima-sesion').then(r => r.json()).then(d => { session = { type: 'session', show: true, summary: d.summary }; });
   load(); setInterval(load, 5000);
 }
 </script>

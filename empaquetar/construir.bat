@@ -1,36 +1,43 @@
 @echo off
 rem ============================================================
-rem  mimic - arma las 3 descargas:
+rem  mimic - arma las descargas en Windows:
 rem    dist\mimic\                 la app (carpeta lista para usar)
 rem    salida\mimic-portable.zip   zip portable
-rem    salida\mimic-setup.exe      instalador (si tenes Inno Setup 6)
-rem  Todo queda dentro de esta carpeta del proyecto (disco D:).
+rem    salida\mimic-setup.exe      instalador (con Inno Setup 6 o 7)
+rem  Compila mimic.exe con Rust (cargo). Con /sincompilar usa el
+rem  dist\mimic\mimic.exe que ya este (por ejemplo, el de GitHub).
+rem  Todo queda dentro de esta carpeta del proyecto.
 rem ============================================================
 setlocal
 cd /d "%~dp0.."
 set "ROOT=%CD%"
-set "VENV=%ROOT%\empaquetar\.venv"
 set "OUT=%ROOT%\salida"
-
-where python >nul 2>nul || (echo Falta Python 3: https://www.python.org/downloads/ & pause & exit /b 1)
-
-if not exist "%VENV%\Scripts\python.exe" (
-  echo [1/4] Creando entorno de compilacion en empaquetar\.venv ...
-  python -m venv "%VENV%" || ((if not "%~1"=="/sinpausa" pause) & exit /b 1)
+set "PAUSA=1"
+set "COMPILAR=1"
+for %%a in (%*) do (
+  if /i "%%~a"=="/sinpausa" set "PAUSA="
+  if /i "%%~a"=="/sincompilar" set "COMPILAR="
 )
-"%VENV%\Scripts\python.exe" -m pip install -q --upgrade pip
-"%VENV%\Scripts\python.exe" -m pip install -q -r empaquetar\requisitos.txt || ((if not "%~1"=="/sinpausa" pause) & exit /b 1)
 
-echo [2/4] Empaquetando mimic.exe con PyInstaller ...
-"%VENV%\Scripts\pyinstaller.exe" --noconfirm --clean --windowed --name mimic ^
-  --icon "%ROOT%\assets\mimic.ico" ^
-  --workpath empaquetar\build --distpath dist --specpath empaquetar\build ^
-  --add-data "%ROOT%\overlay;overlay" --add-data "%ROOT%\datos;datos" --add-data "%ROOT%\ejemplo;ejemplo" ^
-  --add-data "%ROOT%\settings.default.json;." --add-data "%ROOT%\assets;assets" ^
-  --hidden-import pystray._win32 ^
-  mimic.py || ((if not "%~1"=="/sinpausa" pause) & exit /b 1)
+if not defined COMPILAR goto :copiar
+where cargo >nul 2>nul || (echo Falta Rust: https://rustup.rs - o usa /sincompilar con un mimic.exe ya armado. & goto :error)
+echo [1/4] Compilando mimic.exe ...
+pushd nativo
+cargo build --release
+if errorlevel 1 (popd & goto :error)
+popd
+if not exist "dist\mimic" mkdir "dist\mimic"
+copy /y nativo\target\release\mimic.exe "dist\mimic\" >nul
 
-rem Plugin de OpenTabletDriver y su instalador, al lado del exe
+:copiar
+if not exist "dist\mimic\mimic.exe" (echo No encuentro dist\mimic\mimic.exe & goto :error)
+echo [2/4] Copiando overlay, datos y plugin ...
+rem Restos de la version en Python (0.1), si los hay
+if exist "dist\mimic\_internal" rmdir /s /q "dist\mimic\_internal"
+xcopy /e /i /q /y overlay "dist\mimic\overlay" >nul
+xcopy /e /i /q /y datos "dist\mimic\datos" >nul
+xcopy /e /i /q /y ejemplo "dist\mimic\ejemplo" >nul
+copy /y settings.default.json "dist\mimic\" >nul
 if not exist "dist\mimic\plugin-otd" mkdir "dist\mimic\plugin-otd"
 copy /y plugin-otd\compilado\MimicOTD.dll "dist\mimic\plugin-otd\" >nul
 copy /y empaquetar\instalar-plugin-otd.bat "dist\mimic\" >nul
@@ -50,12 +57,19 @@ if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 7\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"
-if exist "%ISCC%" (
-  "%ISCC%" /Q /O"%OUT%" empaquetar\mimic.iss || ((if not "%~1"=="/sinpausa" pause) & exit /b 1)
-) else (
+if not exist "%ISCC%" (
   echo   No encontre Inno Setup 6 o 7. Instalalo desde https://jrsoftware.org/isdl.php para generar mimic-setup.exe.
+  goto :listo
 )
+"%ISCC%" /Q /O"%OUT%" empaquetar\mimic.iss
+if errorlevel 1 goto :error
 
+:listo
 echo.
 echo Listo. Revisa la carpeta "%OUT%" y "dist\mimic\mimic.exe".
-if not "%~1"=="/sinpausa" pause
+if defined PAUSA pause
+exit /b 0
+
+:error
+if defined PAUSA pause
+exit /b 1
