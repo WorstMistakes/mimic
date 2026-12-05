@@ -40,10 +40,23 @@ Revisado el código fuente:
 - **B (después):** fork del driver que envíe posición cruda, presión y hover por UDP/memoria compartida. Datos perfectos, pero hay que usar esa versión del driver.
 - El plugin de OTD sigue en el plan para quienes usan OTD; el overlay es el mismo para todos los drivers.
 
-## Próximas versiones: app de escritorio propia
+## Próximas versiones: mimic en Rust con Tauri
 
-Hoy Personalizar es una página web que mimic abre en una ventana propia con el motor de Edge (modo app). El overlay sigue siendo una fuente de navegador de OBS.
+Hoy el backend es Python (unas 2.200 líneas) empaquetado con PyInstaller, y Personalizar se abre en una ventana de Edge en modo app. El overlay es una fuente de navegador de OBS y eso no cambia.
 
-- **Paso 1 (v0.2):** ventana embebida con WebView2 (por ejemplo pywebview), con su propio proceso, ícono y barra de título de mimic, sin depender del ejecutable de Edge.
-- **Paso 2 (más adelante):** app de escritorio escrita desde cero (por ejemplo C# con WinUI/WPF, o Tauri), con nuestras propias reglas de interfaz y componentes: bandeja, Personalizar y vista previa en un solo programa.
-- Esto suma trabajo y peso, así que conviene hacerlo cuando el formato de estilos y perfiles esté estable, para no reescribir dos veces.
+**Orden:** primero v0.1 probada por amigos y ajustada; después, en v0.2 o v0.3, pasar a Rust con Tauri. Esto reemplaza las ideas anteriores (pywebview o reescribir Personalizar a mano).
+
+**Qué se reescribe en Rust:**
+- Servidor HTTP + SSE en 127.0.0.1:7373 (por ejemplo axum) y receptor UDP del plugin de OTD (7374).
+- Cliente WebSocket de tosu.
+- Lectura de la config del driver (hawku/Devocub y OpenTabletDriver) y detección por procesos, historial de Windows y búsqueda en disco.
+- Análisis de aim, sesiones y perfiles.
+- Bandeja, autoarranque y aviso de primer inicio.
+
+**Qué se reutiliza tal cual:** overlay/index.html, overlay/personalizar.html, i18n.js, fuentes, settings.default.json y el plugin de OTD (C#).
+
+**Resultado esperado (estimado):** descarga de 4 a 6 MB (hoy 17 a 20), RAM del programa de 5 a 15 MB (hoy 40 a 60), arranque instantáneo, Personalizar como ventana nativa de mimic (WebView2) sin Edge visible.
+
+**Costos:** varias sesiones de trabajo; Rust instalado en D: (RUSTUP_HOME y CARGO_HOME en D:, 1 a 2 GB); durante la transición, cada función nueva se hace dos veces, así que conviene congelar funciones mientras dura.
+
+**Cómo hacerlo sin romper nada:** misma API y mismos archivos de datos (%APPDATA%\mimic, settings.json, perfiles, sesiones), para que el overlay y los usuarios no noten el cambio salvo en tamaño y velocidad. Validar con las mismas pruebas que hoy (overlay 200, Personalizar, segunda instancia, plugin UDP, tosu).
