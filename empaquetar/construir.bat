@@ -53,7 +53,7 @@ if not exist "%ISCC%" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"
 if exist "%ISCC%" (
   "%ISCC%" /Q /O"%OUT%" empaquetar\mimic.iss || ((if not "%~1"=="/sinpausa" pause) & exit /b 1)
 ) else (
-  echo   No encontre Inno Setup (6 o 7). Instalalo desde https://jrsoftware.org/isdl.php para generar mimic-setup.exe.
+  echo   No encontre Inno Setup 6 o 7. Instalalo desde https://jrsoftware.org/isdl.php para generar mimic-setup.exe.
 )
 
 echo.
