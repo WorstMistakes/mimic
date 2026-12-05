@@ -38,7 +38,7 @@ El .exe todavía no está firmado, así que Windows puede mostrar "Windows prote
 
 1. Abrí mimic. Aparece un ícono junto al reloj: rosa si todo anda, gris si falta el driver o tosu.
 2. Si usás OpenTabletDriver: corré `instalar-plugin-otd.bat` (el instalador puede hacerlo), reiniciá OTD y activá el filtro **mimic (overlay OBS)**.
-3. Clic derecho en el ícono › **Copiar URL para OBS**. En OBS agregá una **Fuente de navegador** con esa URL y el tamaño que indica Personalizar (por ejemplo 640 × 360).
+3. Clic derecho en el ícono › **Copiar URL para OBS**. En OBS agregá una **Fuente de navegador** con esa URL y el tamaño que indica Personalizar (por ejemplo 640 × 360). Dejala en 60 FPS: más no se ve en el stream y le saca rendimiento a osu!.
 4. Clic derecho › **Personalizar** para cambiar colores, imágenes, disposición e idioma (Español / English).
 
 ## Personalizar

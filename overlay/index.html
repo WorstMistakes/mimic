@@ -238,14 +238,14 @@ function roundRect(x, y, w, h, r) {
   ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// Límite de cuadros: el overlay no necesita más de 120 por segundo, y la vista previa de
+// Límite de cuadros: el overlay no necesita más de 60 por segundo (el stream es de 60), y la vista previa de
 // Personalizar baja a 10 cuando esa ventana no está en primer plano (por ejemplo, mientras juegas).
 let lastDraw = -1e9;
 function frameMs() {
   if (window.top !== window) {
     try { if (!window.top.document.hasFocus()) return 100; } catch (e) { /* otro origen */ }
   }
-  return 1000 / 120;
+  return 1000 / 60;
 }
 function draw(t) {
   requestAnimationFrame(draw);
