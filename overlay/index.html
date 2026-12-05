@@ -82,7 +82,7 @@ const dianaAparte = () => S('colocacion', 'auto') === 'libre' || !!PARTE;
 // aunque haya un valor viejo guardado, se usa el valor de diseño.
 const EDITABLES = new Set(['driver', 'driverConfig', 'imagenTableta', 'opacidadImagenTableta', 'ajusteImagen', 'fondoTableta', 'bordeTableta',
   'grosorBordeTableta', 'radioEsquinas', 'bordeArea', 'grosorBordeArea', 'imagenArea', 'opacidadImagenArea', 'colorLapiz', 'tamanoLapiz',
-  'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz', 'idioma', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'panelEnVivo', 'imagenPanel', 'escalaUI', 'disposicion', 'colocacion', 'cajas']);
+  'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz', 'idioma', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'colorNotas', 'coloresNotas1', 'coloresNotas2', 'coloresNotas3', 'coloresNotas4', 'numerosNotas', 'opacidadNotas', 'panelEnVivo', 'imagenPanel', 'escalaUI', 'disposicion', 'colocacion', 'cajas']);
 const S = (k, d) => {
   if (k === 'colorArea') return hexA(S('bordeArea', '#ff5fa2'), 0.18);   // relleno = color del área, suave
   if (!EDITABLES.has(k)) return d;
@@ -433,10 +433,18 @@ function skinNumber(n, x, y, r) {
   return true;
 }
 
+// '#rrggbb' o 'rgba(r,g,b,a)' -> [r, g, b]
+function rgbOf(c) {
+  c = String(c || '').trim();
+  let m = c.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
+  if (m) return [1, 2, 3].map(i => parseInt(m[i], 16));
+  m = c.match(/rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i);
+  return m ? [+m[1], +m[2], +m[3]] : [255, 255, 255];
+}
 function drawNotes(tx, k) {
   const N = NOTES; if (!N || !N.notes || !CLOCK) return;
   const now = songNow(), pre = N.preempt, fade = Math.max(1, N.fade), r = N.radiusMm * k, list = N.notes;
-  const col = S('colorNotas', '#66ccff'), out = 160;
+  const col = S('colorNotas', '#45e1d2'), out = 160;
   // Primera nota que todavía puede verse (búsqueda binaria por tiempo; los sliders largos se cubren con margen)
   let lo = 0, hi = list.length;
   while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].t < now - 6000) lo = mid + 1; else hi = mid; }
@@ -452,8 +460,10 @@ function drawNotes(tx, k) {
   const estilo = S('estiloNotas', 'colores');
   const useSkin = estilo === 'skin' && skinImg('hitcircle');
   const DEF_COLORS = [[255, 192, 0], [0, 202, 0], [18, 124, 255], [242, 24, 57]];
-  const comboRGB = n => { const cs = (SKIN && SKIN.colors) || DEF_COLORS; return cs[(n.ci || 0) % cs.length]; };
-  const useColors = estilo === 'colores';
+  // 'propios': tus colores de combo (Personalizar); si no, los de tu skin
+  const MINE = estilo === 'propios' ? [1, 2, 3, 4].map(i => rgbOf(S('coloresNotas' + i, ['#ff5fa2', '#45e1d2', '#b98cff', '#ffc857'][i - 1]))) : null;
+  const comboRGB = n => { const cs = MINE || (SKIN && SKIN.colors) || DEF_COLORS; return cs[(n.ci || 0) % cs.length]; };
+  const useColors = estilo === 'colores' || estilo === 'propios';
   // Las más nuevas abajo, como en osu!
   for (let i = vis.length - 1; i >= 0; i--) {
     const n = vis[i], end = n.e ?? n.t;
@@ -469,8 +479,9 @@ function drawNotes(tx, k) {
     }
     if (n.k === 's' && n.path && n.path.length > 1) {
       ctx.beginPath(); n.path.forEach(([x, y], j) => j ? ctx.lineTo(tx(x), tx(y)) : ctx.moveTo(tx(x), tx(y)));
-      const border = (useSkin || useColors) && SKIN && SKIN.sliderBorder ? `rgb(${SKIN.sliderBorder.join(',')})` : 'rgba(255,255,255,0.85)';
-      const track = (useSkin || useColors) ? `rgb(${((SKIN && SKIN.sliderTrack) || comboRGB(n).map(c => c * 0.35)).map(Math.round).join(',')})` : null;
+      const fromSkin = (useSkin || estilo === 'colores') && SKIN;
+      const border = fromSkin && SKIN.sliderBorder ? `rgb(${SKIN.sliderBorder.join(',')})` : 'rgba(255,255,255,0.85)';
+      const track = (useSkin || useColors) ? `rgb(${((fromSkin && SKIN.sliderTrack) || comboRGB(n).map(c => c * 0.35)).map(Math.round).join(',')})` : null;
       ctx.strokeStyle = border; ctx.lineWidth = r * 2; ctx.stroke();
       ctx.strokeStyle = 'rgba(16,16,22,0.88)'; ctx.lineWidth = r * 2 - lw * 2; ctx.stroke();
       if (track) { ctx.globalAlpha = al * 0.85; ctx.strokeStyle = track; ctx.stroke(); }

@@ -203,10 +203,14 @@ const SECTIONS = [
     ['mostrarCuando', 'Cuándo se ve el overlay', 'select', { opts: [['jugando', 'Solo al jugar (y en el resumen)'], ['siempre', 'Siempre']], def: 'jugando',
       info: 'Solo al jugar: aparece con un fundido al empezar un mapa, queda en el resumen y se va al volver al menú (ideal con el juego a pantalla completa en el stream). Siempre: queda fijo, para cuando usas un overlay alrededor del juego achicado en OBS. Sin tosu abierto se ve siempre.' }],
     ['mostrarNotas', 'Notas en vivo sobre la tableta', 'check', { def: true, info: 'Mientras juegas se dibujan los círculos, sliders y spinners del mapa en el lugar de tu tableta donde tienes que tocarlos, con su círculo de aproximación. Así se ve tu lápiz yendo a cada nota.' }],
-    ['estiloNotas', 'Estilo de las notas', 'select', { opts: [['colores', 'Círculos nítidos con los colores de mi skin'], ['skin', 'Imágenes de mi skin'], ['simple', 'Un solo color']], def: 'colores',
+    ['estiloNotas', 'Estilo de las notas', 'select', { opts: [['colores', 'Círculos nítidos con los colores de mi skin'], ['propios', 'Círculos nítidos con mis colores'], ['skin', 'Imágenes de mi skin'], ['simple', 'Un solo color']], def: 'colores', rebuild: true,
       info: 'Los círculos sobre la tableta son chicos: dibujados (la opción por defecto) se ven nítidos y usan los colores de combo de tu skin de osu! con números. "Imágenes de mi skin" usa tus PNG (hitcircle, approach circle, números), que en tamaño chico pueden verse menos definidos.' }],
     ['numerosNotas', 'Números de combo', 'check', { def: true, info: 'Muestra los números de combo de tu skin sobre cada círculo.' }],
-    ['colorNotas', 'Color de las notas', 'color', { def: '#66ccff', info: 'Color de los círculos, la bola del slider y el círculo de aproximación cuando no se usa la skin.' }],
+    ['colorNotas', 'Color de las notas', 'color', { def: '#45e1d2', si: st => st.estiloNotas === 'simple', info: 'Color de los círculos, la bola del slider y el círculo de aproximación.' }],
+    ['coloresNotas1', 'Color de combo 1', 'color', { def: '#ff5fa2', si: st => st.estiloNotas === 'propios', info: 'Los combos van rotando entre estos colores, como los de una skin.' }],
+    ['coloresNotas2', 'Color de combo 2', 'color', { def: '#45e1d2', si: st => st.estiloNotas === 'propios' }],
+    ['coloresNotas3', 'Color de combo 3', 'color', { def: '#b98cff', si: st => st.estiloNotas === 'propios' }],
+    ['coloresNotas4', 'Color de combo 4', 'color', { def: '#ffc857', si: st => st.estiloNotas === 'propios' }],
     ['opacidadNotas', 'Opacidad de las notas', 'range', { min: 0.2, max: 1, step: 0.05, def: 0.9, info: 'Qué tan visibles son las notas sobre la tableta.' }],
     ['panelEnVivo', 'Panel en vivo mientras juegas', 'check', { def: true, info: 'El panel de datos se ve también durante la partida y se actualiza al instante: miss, 300/100/50, precisión y zona usada. Al terminar pasa al resumen completo.' }],
     ['mostrarDatosMapa', 'Mostrar estrellas y BPM', 'check', { def: true, info: 'Debajo del nombre del mapa: las estrellas (con el color de osu!) y el BPM, con los mods aplicados.' }],
@@ -244,7 +248,7 @@ const VISIBLES = [
   ['Tu tableta', ['imagenTableta', 'opacidadImagenTableta', 'ajusteImagen', 'fondoTableta', 'bordeTableta', 'grosorBordeTableta', 'radioEsquinas']],
   ['Área activa', ['bordeArea', 'grosorBordeArea', 'imagenArea', 'opacidadImagenArea']],
   ['Lápiz', ['colorLapiz', 'tamanoLapiz', 'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz']],
-  ['Partida (tosu)', ['tosuActivado', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'panelEnVivo', 'imagenPanel']],
+  ['Partida (tosu)', ['tosuActivado', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'colorNotas', 'coloresNotas1', 'coloresNotas2', 'coloresNotas3', 'coloresNotas4', 'numerosNotas', 'opacidadNotas', 'panelEnVivo', 'imagenPanel']],
   ['Diseño', ['escalaUI', 'disposicion']],
 ];
 const ETIQUETAS = { opacidadImagenTableta: 'Opacidad de la imagen', bordeTableta: 'Color del borde', grosorBordeTableta: 'Grosor del borde',
@@ -256,7 +260,6 @@ const OCULTAS = Object.keys(ALL_FIELDS).filter(k => !VISIBLES.some(([, ks]) => k
 SECTIONS.length = 0;
 for (const [title, keys] of VISIBLES) SECTIONS.push([title, keys.filter(k => ALL_FIELDS[k]).map(k => {
   const f = ALL_FIELDS[k].slice(); if (ETIQUETAS[k]) f[1] = ETIQUETAS[k];
-  if (k === 'estiloNotas') f[3] = { ...f[3], opts: f[3].opts.filter(([v]) => v !== 'simple') };
   if (k === 'bordeArea') f[3] = { ...f[3], info: 'Color del borde del área activa; el relleno usa el mismo color, suave.' };
   return f;
 })]);
@@ -324,6 +327,8 @@ function buildForm() {
     if (title !== seccion) return;
     const box = el('div', { class: 'fields' }, el('h2', { textContent: title }));
     fields.forEach(([k, lbl, type, o = {}]) => {
+      // Opciones que dependen de otra (por ejemplo, los colores propios solo con "mis colores")
+      if (o.si && !o.si({ ...DEFAULTS, ...style })) return;
       const wrap = el('div');
       const v = get(k, o);
       if (type === 'driverpath') {
@@ -372,7 +377,7 @@ function buildForm() {
       } else if (type === 'select') {
         const s = el('select');
         o.opts.forEach(([val, txt]) => s.append(el('option', { value: val, textContent: txt, selected: val === v })));
-        s.onchange = () => set(k, s.value, o);
+        s.onchange = () => { set(k, s.value, o); if (o.rebuild) buildForm(); };
         wrap.append(s);
       } else if (type === 'check') {
         const c = el('input', { type: 'checkbox', checked: !!v });
