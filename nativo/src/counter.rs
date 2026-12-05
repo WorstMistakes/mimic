@@ -38,7 +38,7 @@ fn metadata() -> String {
     format!(
         "Usecase: obs-overlay, ingame\r\nName: mimic\r\nVersion: {}\r\nAuthor: mim\r\nCompatibleWith: tosu\r\nResolution: 640x360\r\n\
          authorLinks: https://github.com/WorstMistakes/mimic\r\n\
-         Notes: Tableta, lápiz y precisión de aim. Necesita mimic.exe abierto (lee el área de tu driver). Se personaliza desde mimic.\r\n",
+         Notes: Tablet, pen and aim accuracy for osu!. Needs mimic.exe running (it reads your driver area). Customize it from mimic.\r\n",
         env!("CARGO_PKG_VERSION")
     )
 }

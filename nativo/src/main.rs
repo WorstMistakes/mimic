@@ -59,7 +59,8 @@ fn main() {
     let tray = !has("--sin-bandeja");
 
     let p = paths::init(res);
-    if let Ok(f) = std::fs::File::create(p.data.join("mimic.log")) {
+    if let Ok(mut f) = std::fs::File::create(p.data.join("mimic.log")) {
+        let _ = f.write_all(b"\xEF\xBB\xBF"); // UTF-8 con BOM: el Bloc de notas muestra bien los acentos
         let _ = LOG.set(Mutex::new(f));
     }
     dpi_aware();

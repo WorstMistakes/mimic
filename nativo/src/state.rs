@@ -213,7 +213,11 @@ impl State {
                 g.version += 1;
             }
             Err(e) => {
-                let msg = format!("No pude leer {}: {e}", path.display());
+                let msg = if path.as_os_str().is_empty() {
+                    "Todavía no encontré tu driver: ábrelo, o elige su config.xml en Personalizar › Driver.".to_string()
+                } else {
+                    format!("No pude leer {}: {e}", path.display())
+                };
                 if g.cfg_error.as_deref() != Some(msg.as_str()) || force {
                     crate::log!("[config] {msg}");
                     g.cfg_error = Some(msg);
