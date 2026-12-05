@@ -107,8 +107,34 @@ def make_icon(ok=True, size=64):
 
 
 # ---------------------------------------------------------------- acciones
+def _app_browser():
+    """Edge (viene con Windows) o Chrome, para abrir Personalizar como ventana propia."""
+    env = os.environ.get
+    for base in (env("ProgramFiles(x86)"), env("ProgramFiles"), env("LOCALAPPDATA")):
+        if not base:
+            continue
+        for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+            exe = os.path.join(base, rel)
+            if os.path.isfile(exe):
+                return exe
+    return None
+
+
 def open_customize(*_):
-    webbrowser.open(url("personalizar"))
+    """Abre Personalizar en una ventana de mimic (sin pestañas ni barra de direcciones)."""
+    u = url("personalizar")
+    exe = _app_browser() if sys.platform == "win32" else None
+    if exe:
+        try:
+            # Perfil propio: la ventana no se mezcla con el navegador del usuario y recuerda su tamaño
+            perfil = os.path.join(paths.DATA, "ventana")
+            subprocess.Popen([exe, f"--app={u}", f"--user-data-dir={perfil}", "--window-size=1440,900",
+                              "--no-first-run", "--no-default-browser-check", "--disable-sync"],
+                             creationflags=CREATE_NO_WINDOW)
+            return
+        except Exception as e:  # noqa: BLE001
+            print("[bandeja] no pude abrir la ventana, uso el navegador:", e)
+    webbrowser.open(u)
 
 
 def copy_obs_url(icon, *_):
@@ -190,6 +216,7 @@ def run_tray():
         threading.Thread(target=refresh, daemon=True).start()
         if not os.path.isfile(os.path.join(paths.DATA, ".bienvenida")):
             open(os.path.join(paths.DATA, ".bienvenida"), "w").close()
+            open_customize()
             ic.notify(T("Está junto al reloj. Clic derecho para el menú; doble clic abre Personalizar.",
                         "It's next to the clock. Right-click for the menu; double-click opens Customize."),
                       T("mimic está corriendo", "mimic is running"))
