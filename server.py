@@ -12,6 +12,7 @@ Uso:  python server.py            (Windows, modo normal)
 import json
 import math
 import os
+import socket
 import sys
 import threading
 import time
@@ -945,12 +946,22 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
 
+class Server(ThreadingHTTPServer):
+    """Sin SO_REUSEADDR: en Windows ese flag deja que un segundo mimic use el mismo puerto."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # solo Windows
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def start(quiet=False):
     """Arranca todo en segundo plano y devuelve el servidor (lo usa la app de bandeja)."""
     port = int(STATE.settings.get("port", 7373))
+    srv = Server(("127.0.0.1", port), Handler)   # OSError si el puerto está ocupado (otro mimic abierto)
     for target in (STATE.watch, STATE.plugin.run, ANALYZER.run, ANALYZER.sample_loop, ANALYZER.live_loop):
         threading.Thread(target=target, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)   # OSError si el puerto está ocupado
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -963,7 +974,7 @@ def main():
     threading.Thread(target=ANALYZER.sample_loop, daemon=True).start()
     threading.Thread(target=ANALYZER.live_loop, daemon=True).start()
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        srv = Server(("127.0.0.1", port), Handler)
     except OSError:
         print(f"El puerto {port} está ocupado: seguramente mimic ya está abierto en otra ventana.")
         return
