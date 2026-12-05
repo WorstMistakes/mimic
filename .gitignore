@@ -1,0 +1,22 @@
+# Tus datos (no se suben)
+settings.json
+settings.merged.json
+sesiones/
+imagenes/*
+!imagenes/.gitkeep
+perfiles/*
+!perfiles/.gitkeep
+*.log
+.bienvenida
+
+# Python
+__pycache__/
+*.pyc
+
+# Builds
+empaquetar/.venv/
+empaquetar/build/
+dist/
+salida/
+plugin-otd/bin/
+plugin-otd/obj/

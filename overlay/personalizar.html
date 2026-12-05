@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>mimic · Personalizar</title>
+<link rel="stylesheet" href="/overlay/fonts/fonts.css">
+<script src="/overlay/i18n.js"></script>
+<style>
+  :root { --bg:#12101A; --bg2:#16141F; --panel:#1C1A26; --panel2:#262335; --line:#34304A; --txt:#F4F1FA; --dim:#A9A3BD;
+    --acc:#FF5FA2; --acc2:#45E1D2; --ok:#45E1D2; --err:#FF5A5A; --r:14px; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:14px Inter, "Segoe UI", system-ui, sans-serif; height:100vh;
+    display:grid; grid-template-rows:auto 1fr; grid-template-columns: 230px minmax(0,1fr) 380px; grid-template-areas: "top top top" "nav main side"; }
+  .mono { font-family:"JetBrains Mono", Consolas, monospace; }
+  h2 { font:700 20px "Space Grotesk", Inter, sans-serif; margin:0 0 4px; }
+  header.top { grid-area:top; display:flex; align-items:center; gap:12px; padding:12px 20px; background:var(--bg2); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header.top .titulo { font-weight:600; font-size:15px; margin-right:auto; display:flex; align-items:center; gap:12px; }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:13px; white-space:nowrap; }
+  .pill::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--line); }
+  .pill.on::before { background:var(--ok); } .pill.off::before { background:var(--err); }
+  nav { grid-area:nav; border-right:1px solid var(--line); padding:18px 12px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+  .etq { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--dim); padding:6px 10px 8px; }
+  .temas { display:flex; flex-wrap:wrap; gap:6px; padding:0 6px 16px; }
+  .temas button { border-radius:999px; padding:7px 12px; font-size:13px; }
+  .temas button .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  nav .sec { display:flex; gap:12px; align-items:center; min-height:50px; padding:8px 12px; border-radius:12px; border:0; background:transparent; text-align:left; }
+  nav .sec::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--line); flex:none; }
+  nav .sec:hover { background:var(--panel); }
+  nav .sec.activa { background:var(--panel2); } nav .sec.activa::before { background:var(--acc); }
+  nav .sec b { display:block; font-weight:600; } nav .sec small { color:var(--dim); font-size:12px; }
+  main { grid-area:main; display:flex; flex-direction:column; min-width:0; min-height:0; }
+  aside { grid-area:side; background:var(--bg2); border-left:1px solid var(--line); overflow-y:auto; padding:22px; }
+  .fields { display:flex; flex-direction:column; gap:18px; }
+  label.f { display:flex; flex-direction:column; gap:8px; font-weight:600; font-size:13px; }
+  label.f > div { display:flex; gap:8px; align-items:center; min-width:0; font-weight:400; }
+  .hint { color:var(--dim); font-size:12px; line-height:1.45; margin:0; font-weight:400; }
+  .fields .hint { margin-top:-12px; }
+  input[type=text], select, input[type=number] { width:100%; background:var(--bg); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:9px 10px; font:inherit; min-height:40px; }
+  input[type=color] { width:44px; height:40px; padding:2px; border:1px solid var(--line); border-radius:10px; background:var(--bg); flex:none; cursor:pointer; }
+  input[type=range] { flex:1; min-width:0; accent-color:var(--acc); }
+  input[type=checkbox] { width:20px; height:20px; accent-color:var(--acc); }
+  .val { width:48px; text-align:right; color:var(--dim); font:500 12px "JetBrains Mono", monospace; flex:none; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; }
+  .swatches button { width:28px; height:28px; padding:0; border-radius:8px; border:1px solid var(--line); }
+  .swatches button.sel { outline:2px solid var(--txt); outline-offset:2px; }
+  button { background:var(--panel); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:8px 14px; font:inherit; cursor:pointer; min-height:36px; }
+  button:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#12101A; border-color:var(--acc); font-weight:600; padding:8px 20px; min-height:40px; }
+  button.primary:hover { background:#FF8DBE; }
+  button.ghost { background:transparent; }
+  button.reset { padding:4px 10px; flex:none; color:var(--dim); background:transparent; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .bar { display:flex; gap:10px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .bar select { width:auto; max-width:100%; }
+  .bar code { background:var(--bg2); padding:7px 10px; border-radius:8px; border:1px solid var(--line); font:500 12px "JetBrains Mono", monospace; }
+  .status { margin-left:auto; color:var(--dim); font-size:13px; } .status.err { color:var(--err); }
+  .preview { flex:1; display:flex; align-items:center; justify-content:center; overflow:auto; padding:24px; margin:16px 20px 20px; border-radius:20px; border:1px solid var(--line);
+    background: repeating-conic-gradient(#191724 0 25%, #14121D 0 50%) 0 0 / 24px 24px; }
+  iframe { border:none; background:transparent; }
+  .thumb { width:40px; height:40px; border-radius:8px; object-fit:cover; border:1px solid var(--line); flex:none; background:var(--bg); }
+  .caja { position:absolute; border:3px dashed #ffffffaa; border-radius:10px; cursor:move; touch-action:none; box-shadow:0 0 0 1px #0008 inset; }
+  .caja:hover, .caja.activa { border-color:var(--acc); background:#ff5fa214; }
+  .caja b { position:absolute; left:0; top:-46px; font:600 30px Inter, "Segoe UI"; color:#fff; background:#000b; padding:2px 12px; border-radius:6px; white-space:nowrap; pointer-events:none; }
+  .caja i { position:absolute; right:-14px; bottom:-14px; width:32px; height:32px; background:var(--acc); border-radius:50%; cursor:nwse-resize; border:3px solid #fff; }
+  .guia { position:absolute; background:var(--acc); pointer-events:none; display:none; z-index:5; }
+  #perfilesBox { display:none; }
+  @media (max-width: 1100px) { body { grid-template-columns: 200px minmax(0,1fr); grid-template-areas: "top top" "nav main" "side side"; height:auto; } aside { border-left:0; border-top:1px solid var(--line); } .preview { min-height:480px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="titulo">
+    <svg width="92" height="28" viewBox="0 0 300 96" role="img" aria-label="mimic"><text x="0" y="84" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="96" fill="#F4F1FA" letter-spacing="-4">mımic</text><path d="M60 26 C 76 10, 92 30, 110 16" stroke="#45E1D2" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="113" cy="15" r="12" fill="#FF5FA2"/></svg>
+    Personalizar
+  </div>
+  <span id="driverInfo" class="pill">Driver</span>
+  <span id="tosuInfo" class="pill">tosu</span>
+  <span id="estado" class="status"></span>
+  <select id="idioma" title="Idioma" style="width:auto;min-height:36px;padding:6px 8px">
+    <option value="auto">Auto</option><option value="es">Español</option><option value="en">English</option>
+  </select>
+  <button id="deshacer" class="ghost">Deshacer cambios</button>
+  <button class="primary" id="guardar">Guardar</button>
+</header>
+<nav>
+  <div class="etq">Estilo rápido</div>
+  <div class="temas" id="temas"></div>
+  <div class="etq">Secciones</div>
+  <div id="secciones"></div>
+  <div style="margin-top:auto;padding:16px 6px 0"><button id="restaurar" class="ghost" style="width:100%" title="Vuelve todo el estilo a los valores por defecto (no cambia la ruta del driver)">Restaurar todo</button></div>
+</nav>
+<main>
+  <div class="bar">
+    <h2 style="margin:0 8px 0 0">Vista previa en vivo</h2>
+    <select id="preset" title="Cómo lo vas a usar">
+      <option value="esquina">Pantalla completa · esquina (640 × 360)</option>
+      <option value="columna">Juego 1280×720 · columna al lado (620 × 1060)</option>
+      <option value="barra">Juego 1280×720 · barra abajo (1280 × 340)</option>
+      <option value="custom">Tamaño personalizado</option>
+      <option value="libre">Acomodo libre · arrastras cada parte (1920 × 1080)</option>
+    </select>
+    <span id="libreOpts" style="display:none">
+      Juego: <select id="libreGame"><option value="full">pantalla completa</option><option value="720">1280×720</option></select>
+    </span>
+    <span id="customSize" style="display:none">
+      <input type="number" id="cw" min="200" max="1920" style="width:90px"> × <input type="number" id="ch" min="150" max="1080" style="width:90px">
+    </span>
+    <button id="verResultados" title="Muestra en la vista previa el resumen de tu última partida (o uno de ejemplo)">Vista previa de resultados</button>
+    <label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="twitchView"> Ver como en Twitch</label>
+  </div>
+  <div class="bar" style="padding-top:10px;padding-bottom:10px">
+    <span class="hint" style="font-size:13px;color:var(--txt)">Enviar a OBS:</span>
+    <select id="envio" title="Juntos: una sola fuente con todo. Separados: una fuente por parte, para ocultarlas o moverlas por separado en OBS.">
+      <option value="juntos">Juntos (1 fuente)</option>
+      <option value="separados">Separados (una fuente por parte)</option>
+    </select>
+    <span id="urls" class="row"></span>
+    <span id="tamano" class="hint"></span>
+  </div>
+  <div class="preview" id="previewBox">
+    <div id="stage" style="position:relative;flex:none">
+      <div id="game" style="position:absolute;display:none;background:#2a2240;color:#ffffff55;font:48px Inter, Segoe UI;align-items:center;justify-content:center"></div>
+      <iframe id="vista" src="/" style="position:absolute;left:0;top:0"></iframe>
+      <div id="editor" style="position:absolute;inset:0;display:none">
+        <div class="caja" data-k="tab"><b>Tableta</b><i></i></div>
+        <div class="caja" data-k="diana"><b title="Tu precisión: dónde le pegas a los círculos">Diana</b><i></i></div>
+        <div class="caja" data-k="panel"><b title="El panel aparece al terminar o fallar una partida">Resultados</b><i></i></div>
+        <div class="guia" id="guiaV" style="top:0;bottom:0;width:2px"></div>
+        <div class="guia" id="guiaH" style="left:0;right:0;height:2px"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<aside>
+  <div id="form"></div>
+  <div id="perfilesBox" class="fields">
+    <h2>Perfiles</h2>
+    <p class="hint" style="margin:0">Un perfil guarda todo el estilo. "Guardar como" usa lo último guardado.</p>
+    <div class="row"><select id="perfiles" style="flex:1"></select><button id="cargarPerfil">Cargar</button><button id="borrarPerfil">Borrar</button></div>
+    <div class="row"><input type="text" id="nombrePerfil" placeholder="Nombre del perfil" style="flex:1"><button id="guardarPerfil">Guardar como</button></div>
+  </div>
+</aside>
+
+<script>
+const HEAD = { 'X-Tablet-Tracker': '1' };
+let settings = null, saved = null, style = {}, images = [], cfgInfo = null;
+
+// Campos: [clave, etiqueta, tipo, opciones]
+// Campos: [clave, etiqueta, tipo, opciones]. "def" es el valor por defecto y "info" la explicación.
+const SECTIONS = [
+  ['Driver', [
+    ['driver', 'Driver', 'select', { root: true, noReset: true, opts: [['auto', 'Automático'], ['hawku', 'TabletDriver (hawku / Devocub)'], ['otd', 'OpenTabletDriver']], def: 'auto',
+      info: 'Automático usa el driver que esté abierto. Elige uno fijo solo si tienes los dos instalados y detecta el equivocado.' }],
+    ['driverConfig', 'config.xml de TabletDriver', 'driverpath', { root: true, noReset: true,
+      info: 'Archivo de configuración de tu TabletDriver (carpeta del driver > config > config.xml). La app lo encuentra sola si el driver está abierto o en una carpeta típica. Si no, usa Detectar o Examinar.' }],
+  ]],
+  ['Tableta', [
+    ['fondoTableta', 'Color de fondo', 'color', { def: '#1c1a26', info: 'Color de la tableta cuando no tiene imagen (o detrás de la imagen si la imagen es transparente).' }],
+    ['imagenTableta', 'Imagen / cover', 'image', { def: '', info: 'Foto de tu tableta o tu cover IRL (también GIF animado). Se dibuja a la medida real de la tableta. Usa "Subir" para agregar una nueva.' }],
+    ['opacidadImagenTableta', 'Opacidad imagen', 'range', { min: 0, max: 1, step: 0.05, def: 1, info: 'Qué tan visible es la imagen de la tableta. 1 = totalmente visible, 0 = invisible.' }],
+    ['ajusteImagen', 'Ajuste de imágenes', 'select', { opts: [['cubrir', 'Cubrir (recorta)'], ['contener', 'Contener'], ['estirar', 'Estirar']], def: 'cubrir',
+      info: 'Cómo se acomodan las imágenes. Cubrir: llena todo y recorta lo que sobra. Contener: se ve entera aunque queden bordes. Estirar: llena todo deformando la imagen.' }],
+    ['bordeTableta', 'Color del borde', 'color', { def: '#4a4560', info: 'Color de la línea alrededor de la tableta.' }],
+    ['grosorBordeTableta', 'Grosor del borde', 'range', { min: 0, max: 10, step: 1, def: 2, info: 'Ancho de la línea alrededor de la tableta en píxeles. 0 la oculta.' }],
+    ['radioEsquinas', 'Esquinas redondeadas', 'range', { min: 0, max: 20, step: 1, def: 4, info: 'Cuánto se redondean las esquinas de la tableta. 0 = esquinas rectas.' }],
+  ]],
+  ['Área activa', [
+    ['colorArea', 'Color de relleno', 'color', { def: 'rgba(255, 102, 170, 0.18)', info: 'Color del rectángulo que marca tu área activa (la parte de la tableta que usas). Baja la opacidad para que se vea la imagen de abajo.' }],
+    ['imagenArea', 'Imagen', 'image', { def: '', info: 'Imagen opcional dentro del área activa, por ejemplo un logo, un patrón o un GIF animado.' }],
+    ['opacidadImagenArea', 'Opacidad imagen', 'range', { min: 0, max: 1, step: 0.05, def: 1, info: 'Qué tan visible es la imagen del área.' }],
+    ['bordeArea', 'Color del borde', 'color', { def: '#ff5fa2', info: 'Color de la línea que marca el borde del área activa.' }],
+    ['grosorBordeArea', 'Grosor del borde', 'range', { min: 0, max: 10, step: 1, def: 2, info: 'Ancho de la línea del área en píxeles. 0 la oculta.' }],
+  ]],
+  ['Lápiz', [
+    ['colorLapiz', 'Color', 'color', { def: '#ff5fa2', info: 'Color del punto que muestra dónde está tu lápiz.' }],
+    ['colorLapizFuera', 'Color fuera del área', 'color', { def: '#ff4040', info: 'Color del punto cuando el lápiz sale del área activa (queda pegado al borde).' }],
+    ['tamanoLapiz', 'Tamaño', 'range', { min: 1, max: 30, step: 1, def: 6, info: 'Radio del punto del lápiz en píxeles.' }],
+    ['imagenLapiz', 'Skin (imagen)', 'image', { def: '', info: 'Imagen que reemplaza al punto, por ejemplo el cursor de tu skin de osu!. Si está vacía se usa el punto de color.' }],
+    ['escalaImagenLapiz', 'Escala de la skin', 'range', { min: 0.5, max: 6, step: 0.1, def: 2, info: 'Tamaño de la skin del lápiz, relativo al tamaño del punto.' }],
+    ['mostrarPresion', 'Mostrar presión', 'check', { def: true, info: 'Con el plugin de OpenTabletDriver: el punto crece según cuánto aprietas y se vuelve un aro cuando el lápiz flota sin tocar.' }],
+    ['colorEstela', 'Color de la estela', 'color', { def: '#45e1d2', info: 'Color del rastro que deja el lápiz al moverse.' }],
+    ['estela', 'Largo de la estela', 'range', { min: 0, max: 120, step: 1, def: 25, info: 'Cuántas posiciones anteriores se dibujan en el rastro. 0 = sin estela.' }],
+  ]],
+  ['Resultados (tosu)', [
+    ['tosuActivado', 'Conectar con tosu', 'check', { root: true, def: true, info: 'Lee los datos de osu! desde tosu (tiene que estar abierto). Al terminar una canción muestra tu mapa de calor y tus miss sobre la tableta.' }],
+    ['mostrarResultados', 'Mostrar en resultados', 'check', { def: true, info: 'Cuando llegas a la pantalla de resultados, el overlay cambia al resumen de esa partida. Al salir vuelve a lo normal.' }],
+    ['resumenAlFallar', 'Mostrar al fallar', 'check', { def: true, info: 'Si fallas la canción, el resumen aparece en la pantalla de "fallaste" hasta que reintentes o salgas.' }],
+    ['segundosResumenAlSalir', 'Segundos al salir', 'range', { min: 0, max: 30, step: 1, def: 10, info: 'Si sales de la canción a mitad (Esc), cuántos segundos se muestra el resumen. 0 = no mostrarlo.' }],
+    ['zoomResultados', 'Zoom a tu zona', 'check', { def: true, info: 'En el resumen amplía la parte de la tableta donde jugaste (tu área, la zona usada y los miss), para que se vea bien aunque el overlay sea chico.' }],
+    ['zoomIncluirArea', 'Zoom: incluir toda el área', 'check', { def: false, info: 'Apagado, el zoom se enfoca en donde jugaste (más grande y legible). Encendido, también entra tu área completa.' }],
+    ['mostrarCalor', 'Mostrar mapa de calor', 'check', { def: true, info: 'Apágalo si solo quieres ver los miss.' }],
+    ['paletaCalor', 'Colores del mapa', 'select', { opts: [['frio', 'Frío (azul → blanco)'], ['fuego', 'Fuego (violeta → amarillo)'], ['verde', 'Verde'], ['mono', 'Blanco y gris']], def: 'fuego',
+      info: 'Los colores van de poco uso (oscuro) a mucho uso (claro). Ninguna paleta usa rojo, para que los miss se distingan.' }],
+    ['suavizadoCalor', 'Suavizado (mm)', 'range', { min: 0.5, max: 6, step: 0.5, def: 1.5, info: 'Qué tan difuminado se ve el mapa, en milímetros. Más alto = manchas más suaves; más bajo = más detalle.' }],
+    ['opacidadCalor', 'Opacidad del mapa de calor', 'range', { min: 0.1, max: 1, step: 0.05, def: 0.75, info: 'Qué tan fuerte se ve el mapa de calor sobre la tableta.' }],
+    ['mostrarZonaUsada', 'Marcar zona usada', 'check', { def: true, info: 'Rectángulo punteado con la zona donde estuvo el 95% de tu movimiento. Sirve para ver si te sobra o te falta área.' }],
+    ['mostrarMisses', 'Mostrar miss', 'check', { def: true, info: 'Aro = dónde estaba el círculo que fallaste. X = dónde estaba tu lápiz en ese momento. La línea las une.' }],
+    ['colorMiss', 'Color de los miss', 'color', { def: '#ff2d55', info: 'Color de los aros, las X y las líneas de los miss. Siempre llevan un borde oscuro para verse sobre cualquier fondo.' }],
+    ['tamanoMiss', 'Tamaño de los miss', 'range', { min: 4, max: 20, step: 1, def: 8, info: 'Tamaño de los aros y las X en píxeles. Súbelo si tu overlay es chico.' }],
+    ['brilloMisses', 'Brillo en los miss', 'check', { def: true, info: 'Agrega un resplandor del mismo color para que los miss llamen la atención.' }],
+    ['lineasMisses', 'Línea círculo → lápiz', 'check', { def: true, info: 'Une cada círculo fallado con la posición de tu lápiz, para ver hacia dónde te fuiste.' }],
+    ['mostrarCuando', 'Cuándo se ve el overlay', 'select', { opts: [['jugando', 'Solo al jugar (y en el resumen)'], ['siempre', 'Siempre']], def: 'jugando',
+      info: 'Solo al jugar: aparece con un fundido al empezar un mapa, queda en el resumen y se va al volver al menú (ideal con el juego a pantalla completa en el stream). Siempre: queda fijo, para cuando usas un overlay alrededor del juego achicado en OBS. Sin tosu abierto se ve siempre.' }],
+    ['mostrarNotas', 'Notas en vivo sobre la tableta', 'check', { def: true, info: 'Mientras juegas se dibujan los círculos, sliders y spinners del mapa en el lugar de tu tableta donde tienes que tocarlos, con su círculo de aproximación. Así se ve tu lápiz yendo a cada nota.' }],
+    ['estiloNotas', 'Estilo de las notas', 'select', { opts: [['colores', 'Círculos nítidos con los colores de mi skin'], ['skin', 'Imágenes de mi skin'], ['simple', 'Un solo color']], def: 'colores',
+      info: 'Los círculos sobre la tableta son chicos: dibujados (la opción por defecto) se ven nítidos y usan los colores de combo de tu skin de osu! con números. "Imágenes de mi skin" usa tus PNG (hitcircle, approach circle, números), que en tamaño chico pueden verse menos definidos.' }],
+    ['numerosNotas', 'Números de combo', 'check', { def: true, info: 'Muestra los números de combo de tu skin sobre cada círculo.' }],
+    ['colorNotas', 'Color de las notas', 'color', { def: '#66ccff', info: 'Color de los círculos, la bola del slider y el círculo de aproximación cuando no se usa la skin.' }],
+    ['opacidadNotas', 'Opacidad de las notas', 'range', { min: 0.2, max: 1, step: 0.05, def: 0.9, info: 'Qué tan visibles son las notas sobre la tableta.' }],
+    ['panelEnVivo', 'Panel en vivo mientras juegas', 'check', { def: true, info: 'El panel de datos se ve también durante la partida y se actualiza al instante: miss, 300/100/50, precisión y zona usada. Al terminar pasa al resumen completo.' }],
+    ['mostrarDatosMapa', 'Mostrar estrellas y BPM', 'check', { def: true, info: 'Debajo del nombre del mapa: las estrellas (con el color de osu!) y el BPM, con los mods aplicados.' }],
+    ['mostrarCsArOdHp', 'Mostrar CS / AR / OD / HP', 'check', { def: true, info: 'Agrega al lado del BPM los valores del mapa con mods. Se ocultan solos si no hay lugar.' }],
+    ['animaciones', 'Animaciones suaves', 'check', { def: true, info: 'Entrada con fundido y deslizamiento (primero la tableta, después el panel y la diana) y la tableta se mueve suave cuando aparece el panel. Apagado aparece y desaparece al instante.' }],
+    ['mostrarHits', 'Mostrar 300 / 100 / 50', 'check', { def: true, info: 'Muestra al lado del número de miss cuántos 300, 100 y 50 hiciste, con los colores de osu!.' }],
+    ['fondoMapa', 'Fondo del mapa en el panel', 'check', { def: true, info: 'Usa la imagen de fondo del mapa que jugaste detrás de los números del resumen. Se guarda una copia con cada partida.' }],
+    ['imagenPanel', 'Imagen propia del panel', 'image', { def: '', info: 'Imagen (o GIF animado) para el fondo del panel de datos. Si eliges una, reemplaza al fondo del mapa.' }],
+    ['oscurecerFondo', 'Oscurecer fondo del mapa', 'range', { min: 0, max: 0.95, step: 0.05, def: 0.62, info: 'Qué tan oscuro queda el fondo del mapa para que los números se lean bien. Más alto = más oscuro.' }],
+    ['desenfoqueFondo', 'Desenfoque del fondo', 'range', { min: 0, max: 12, step: 1, def: 3, info: 'Cuánto se desenfoca el fondo del mapa. 0 = nítido.' }],
+    ['mostrarPrecision', 'Mostrar precisión de aim', 'check', { def: true, info: 'Diana con cada hit relativo al centro del círculo (el aro blanco es el borde del círculo) y una flecha hacia donde tiendes a pegar. Debajo, el error promedio en mm.' }],
+    ['tamanoDiana', 'Tamaño de la diana', 'range', { min: 0.2, max: 0.6, step: 0.02, def: 0.42, info: 'Tamaño de la diana respecto al alto de la tableta en el overlay.' }],
+    ['posicionDiana', 'Posición de la diana', 'select', { opts: [['auto', 'Automática (donde tape menos)'], ['arriba-derecha', 'Arriba a la derecha'], ['abajo-derecha', 'Abajo a la derecha'], ['arriba-izquierda', 'Arriba a la izquierda'], ['abajo-izquierda', 'Abajo a la izquierda']], def: 'auto', info: 'Esquina donde se dibuja la diana. En automático elige la que tapa menos miss y menos de tu zona de juego.' }],
+    ['colorPuntosDiana', 'Color de los hits', 'color', { def: '#ffd166', info: 'Color de los puntos dentro del círculo. Los que quedan fuera usan el color de los miss.' }],
+    ['ocultarLapizEnResultados', 'Ocultar lápiz en resultados', 'check', { def: true, info: 'Esconde el punto del lápiz mientras se ve el resumen, para que no tape nada.' }],
+  ]],
+  ['Texto y diseño', [
+    ['mostrarTexto', 'Mostrar medidas', 'check', { def: true, info: 'Muestra debajo el tamaño del área y de la tableta en milímetros.' }],
+    ['alineacionTexto', 'Posición del texto', 'select', { opts: [['centro', 'Centrado debajo de la tableta'], ['izquierda', 'A la izquierda']], def: 'centro', info: 'Dónde van las medidas del área debajo de la tableta.' }],
+    ['mostrarDetalleTableta', 'Mostrar detalle de la tableta', 'check', { def: false, info: 'Agrega al lado de las medidas del área el tamaño completo de la tableta (y la rotación). Apagado se ven solo las medidas del área, más grandes.' }],
+    ['mostrarModelo', 'Mostrar modelo', 'check', { def: true, info: 'Con el detalle activado, agrega el nombre de tu tableta (solo con OpenTabletDriver, que lo conoce).' }],
+    ['colorTexto', 'Color del texto', 'color', { def: '#ffffffcc', info: 'Color del texto con las medidas.' }],
+    ['escalaUI', 'Tamaño de textos y marcas', 'range', { min: 0.6, max: 2, step: 0.05, def: 1, info: 'Agranda o achica todos los textos, los miss y la diana a la vez. Ya se ajustan solos al tamaño del overlay; usa esto solo si los quieres más grandes o más chicos.' }],
+    ['textoDesplazable', 'Desplazar textos largos', 'check', { def: true, info: 'Si el nombre de la canción o la dificultad no entra, se desplaza de derecha a izquierda para leerlo completo. Desactivado, se corta con "…".' }],
+    ['velocidadDesplazamiento', 'Velocidad del desplazamiento', 'range', { min: 0.5, max: 2, step: 0.1, def: 1, info: 'Qué tan rápido pasa el texto largo. 1 = velocidad cómoda de lectura.' }],
+    ['fuente', 'Tipo de letra', 'text', { def: 'Inter, Segoe UI, sans-serif', info: 'Nombre de la fuente, por ejemplo "Arial" o "Segoe UI". El tamaño se calcula solo.' }],
+    ['disposicion', 'Disposición del resumen', 'select', { opts: [['auto', 'Automática (según la forma de la fuente)'], ['horizontal', 'Horizontal: datos a la derecha'], ['vertical', 'Vertical: datos abajo']], def: 'auto',
+      info: 'Automática pone los datos a la derecha si la fuente es ancha (esquina, barra) y abajo si es alta (columna al lado del juego).' }],
+  ]],
+];
+// ---------- Opciones visibles. El resto queda fijo: es el estilo propio de la app (mapa de calor, miss, diana,
+// panel, animaciones) y no se muestra para no abrumar. Para mover una opción, agrega o quita su clave de VISIBLES.
+const VISIBLES = [
+  ['Driver', ['driver', 'driverConfig']],
+  ['Tu tableta', ['imagenTableta', 'opacidadImagenTableta', 'ajusteImagen', 'fondoTableta', 'bordeTableta', 'grosorBordeTableta', 'radioEsquinas']],
+  ['Área activa', ['bordeArea', 'grosorBordeArea', 'imagenArea', 'opacidadImagenArea']],
+  ['Lápiz', ['colorLapiz', 'tamanoLapiz', 'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz']],
+  ['Partida (tosu)', ['tosuActivado', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'panelEnVivo', 'imagenPanel']],
+  ['Diseño', ['escalaUI', 'disposicion']],
+];
+const ETIQUETAS = { opacidadImagenTableta: 'Opacidad de la imagen', bordeTableta: 'Color del borde', grosorBordeTableta: 'Grosor del borde',
+  grosorBordeArea: 'Grosor del borde del área', opacidadImagenArea: 'Opacidad de la imagen del área', colorEstela: 'Color de la estela', estela: 'Largo de la estela',
+  imagenTableta: 'Imagen / cover de la tableta', fondoTableta: 'Color de la tableta', bordeArea: 'Color del área', imagenArea: 'Imagen dentro del área',
+  colorLapiz: 'Color del lápiz', tamanoLapiz: 'Tamaño del lápiz', imagenLapiz: 'Skin del lápiz (imagen)', imagenPanel: 'Imagen de fondo del panel', escalaUI: 'Tamaño de textos y marcas' };
+const ALL_FIELDS = Object.fromEntries(SECTIONS.flatMap(([, f]) => f).map(f => [f[0], f]));
+const OCULTAS = Object.keys(ALL_FIELDS).filter(k => !VISIBLES.some(([, ks]) => ks.includes(k)));
+SECTIONS.length = 0;
+for (const [title, keys] of VISIBLES) SECTIONS.push([title, keys.filter(k => ALL_FIELDS[k]).map(k => {
+  const f = ALL_FIELDS[k].slice(); if (ETIQUETAS[k]) f[1] = ETIQUETAS[k];
+  if (k === 'estiloNotas') f[3] = { ...f[3], opts: f[3].opts.filter(([v]) => v !== 'simple') };
+  if (k === 'bordeArea') f[3] = { ...f[3], info: 'Color del borde del área activa; el relleno usa el mismo color, suave.' };
+  return f;
+})]);
+const DEFAULTS = Object.fromEntries(SECTIONS.flatMap(([, f]) => f).filter(([, , , o = {}]) => !o.root).map(([k, , , o]) => [k, o.def]));
+
+// ---------- colores con transparencia
+function parseColor(c) {
+  c = (c || '').trim();
+  let m = c.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i);
+  if (m) return { hex: '#' + m[1], a: m[2] ? parseInt(m[2], 16) / 255 : 1 };
+  m = c.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+  if (m) return { hex: '#' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3], a: 1 };
+  m = c.match(/^rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)(?:[ ,/]+([\d.]+))?\s*\)$/i);
+  if (m) return { hex: '#' + [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join(''), a: m[4] !== undefined ? +m[4] : 1 };
+  return { hex: '#ffffff', a: 1 };
+}
+function toRgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return a >= 1 ? hex : `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${(+a).toFixed(2)})`;
+}
+
+// ---------- formulario
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === 'class' ? e.className = v : e[k] = v;
+  kids.forEach(k => e.append(k));
+  return e;
+}
+const get = (k, o = {}) => o.root ? (settings[k] ?? o.def) : (style[k] !== undefined ? style[k] : o.def);
+function set(k, v, o = {}) { if (o.root) settings[k] = v; else style[k] = v; changed(); }
+
+// ---------- Navegación por secciones (una a la vez, como en el diseño) y estilos rápidos
+const SUBTITULOS = { 'Driver': 'OTD o hawku, config', 'Tu tableta': 'Imagen, fondo, borde', 'Área activa': 'Borde e imagen', 'Lápiz': 'Color, estela, imagen',
+  'Partida (tosu)': 'Notas, panel, cuándo se ve', 'Diseño': 'Disposición y escala', 'Perfiles': 'Guardar y cargar estilos' };
+let seccion = localStorage.getItem('mimSeccion') || 'Lápiz';
+const PALETA = ['#FF5FA2', '#45E1D2', '#B98CFF', '#FFC857', '#6CC4FF', '#8BE36B', '#F4F1FA', '#1C1A26'];
+const TEMAS = [
+  ['mim', { colorLapiz: '#ff5fa2', colorEstela: '#45e1d2', bordeArea: '#ff5fa2' }],
+  ['Neón', { colorLapiz: '#45e1d2', colorEstela: '#b98cff', bordeArea: '#45e1d2' }],
+  ['Minimal', { colorLapiz: '#f4f1fa', colorEstela: '#a9a3bd', bordeArea: '#a9a3bd' }],
+  ['Cálido', { colorLapiz: '#ffc857', colorEstela: '#ff8a5b', bordeArea: '#ffc857' }],
+];
+function buildNav() {
+  const temas = document.getElementById('temas'); temas.innerHTML = '';
+  for (const [n, t] of TEMAS) {
+    const b = el('button', { title: 'Aplica los colores de lápiz, estela y área de este estilo' }, el('span', { class: 'sw' }), n);
+    b.firstChild.style.background = t.colorLapiz;
+    b.onclick = () => { Object.assign(style, t); buildForm(); changed(); };
+    temas.append(b);
+  }
+  const box = document.getElementById('secciones'); box.innerHTML = '';
+  for (const t of [...SECTIONS.map(x => x[0]), 'Perfiles']) {
+    const b = el('button', { class: 'sec' + (t === seccion ? ' activa' : '') }, el('span', {}, el('b', { textContent: t }), el('small', { textContent: SUBTITULOS[t] || '' })));
+    b.onclick = () => { seccion = t; localStorage.setItem('mimSeccion', t); buildForm(); };
+    box.append(b);
+  }
+}
+function buildForm() {
+  if (![...SECTIONS.map(x => x[0]), 'Perfiles'].includes(seccion)) seccion = SECTIONS[0][0];
+  buildNav();
+  const form = document.getElementById('form');
+  form.innerHTML = '';
+  document.getElementById('perfilesBox').style.display = seccion === 'Perfiles' ? 'flex' : 'none';
+  SECTIONS.forEach(([title, fields], i) => {
+    if (title !== seccion) return;
+    const box = el('div', { class: 'fields' }, el('h2', { textContent: title }));
+    fields.forEach(([k, lbl, type, o = {}]) => {
+      const wrap = el('div');
+      const v = get(k, o);
+      if (type === 'driverpath') {
+        const inp = el('input', { type: 'text', value: v ?? '' });
+        inp.oninput = () => set(k, inp.value, o);
+        const det = el('button', { textContent: 'Detectar', title: 'Buscar el driver automáticamente' });
+        const exa = el('button', { textContent: 'Examinar', title: 'Elegir el archivo con el explorador de Windows' });
+        const pick = async (url, msg) => {
+          estado(msg);
+          const r = await api(url);
+          if (r.ruta) { inp.value = r.ruta; set(k, r.ruta, o); estado('Encontrado' + (r.como ? ' (' + r.como + ')' : '') + '. Pulsa Guardar.'); }
+          else if (!r.error) estado('');
+        };
+        det.onclick = e => { e.preventDefault(); pick('/api/detectar', 'Buscando el driver…'); };
+        exa.onclick = e => { e.preventDefault(); pick('/api/examinar', 'Elige el archivo en la ventana que se abrió…'); };
+        wrap.style.flexWrap = 'wrap';
+        wrap.append(inp, det, exa);
+      } else if (type === 'text') {
+        const inp = el('input', { type: 'text', value: v ?? '' });
+        inp.oninput = () => set(k, inp.value, o);
+        wrap.append(inp);
+      } else if (type === 'color') {
+        const c = parseColor(v);
+        const pick = el('input', { type: 'color', value: c.hex });
+        const alpha = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: c.a, title: 'Opacidad' });
+        const out = el('span', { class: 'val', textContent: Math.round(c.a * 100) + '%' });
+        const upd = () => { out.textContent = Math.round(alpha.value * 100) + '%'; set(k, toRgba(pick.value, alpha.value), o); };
+        pick.oninput = upd; alpha.oninput = upd;
+        wrap.append(pick, alpha, out);
+        const sws = el('div', { class: 'swatches' });
+        for (const hex of PALETA) {
+          const b = el('button', { title: hex, class: hex.toLowerCase() === c.hex.toLowerCase() ? 'sel' : '' });
+          b.style.background = hex; b.setAttribute('aria-label', hex);
+          b.onclick = e => { e.preventDefault(); pick.value = hex.toLowerCase(); upd(); sws.querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+          sws.append(b);
+        }
+        box.append(el('label', { class: 'f' }, lbl, wrap), sws);
+        if (o.info) box.append(el('p', { class: 'hint', textContent: o.info }));
+        if (!o.noReset) wrap.append(resetBtn(k, o));
+        return;
+      } else if (type === 'range') {
+        const r = el('input', { type: 'range', min: o.min, max: o.max, step: o.step, value: v });
+        const out = el('span', { class: 'val', textContent: v });
+        r.oninput = () => { out.textContent = r.value; set(k, parseFloat(r.value), o); };
+        wrap.append(r, out);
+      } else if (type === 'select') {
+        const s = el('select');
+        o.opts.forEach(([val, txt]) => s.append(el('option', { value: val, textContent: txt, selected: val === v })));
+        s.onchange = () => set(k, s.value, o);
+        wrap.append(s);
+      } else if (type === 'check') {
+        const c = el('input', { type: 'checkbox', checked: !!v });
+        c.onchange = () => set(k, c.checked, o);
+        wrap.append(c);
+      } else if (type === 'image') {
+        const thumb = el('img', { class: 'thumb', alt: '' });
+        const setThumb = src => { thumb.style.visibility = src ? 'visible' : 'hidden'; if (src) thumb.src = '/' + src; };
+        setThumb(v);
+        const s = el('select');
+        s.append(el('option', { value: '', textContent: '(ninguna)' }));
+        images.forEach(p => s.append(el('option', { value: p, textContent: p.replace('imagenes/', ''), selected: p === v })));
+        s.style.flex = '1'; s.style.minWidth = '0';
+        s.onchange = () => { setThumb(s.value); set(k, s.value, o); };
+        const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true });
+        const up = el('button', { textContent: 'Subir', title: 'Subir una imagen nueva' });
+        up.onclick = () => file.click();
+        file.onchange = async () => {
+          const f = file.files[0]; if (!f) return;
+          const r = await api('/api/imagenes?nombre=' + encodeURIComponent(f.name), f);
+          if (r.ruta) { await loadImages(); style[k] = r.ruta; buildForm(); changed(); }
+        };
+        wrap.append(thumb, s, up, file);
+      }
+      if (!o.noReset) wrap.append(resetBtn(k, o));
+      box.append(el('label', { class: 'f' }, lbl, wrap));
+      if (o.info) box.append(el('p', { class: 'hint', textContent: o.info }));
+    });
+    form.append(box);
+  });
+}
+
+function resetBtn(k, o) {
+  const reset = el('button', { class: 'reset', textContent: '↺', title: 'Volver al valor por defecto' + (o.def !== undefined && o.def !== '' ? ': ' + o.def : '') });
+  reset.onclick = e => { e.preventDefault(); set(k, o.def, o); buildForm(); };
+  return reset;
+}
+// ---------- servidor
+async function api(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: HEAD, body: body instanceof Blob ? body : JSON.stringify(body ?? {}) });
+  const d = await r.json();
+  if (d.error) estado(d.error, true);
+  return d;
+}
+async function loadImages() { images = await (await fetch('/api/imagenes')).json(); }
+async function loadProfiles() {
+  const list = await (await fetch('/api/perfiles')).json();
+  const s = document.getElementById('perfiles');
+  s.innerHTML = '';
+  if (!list.length) s.append(el('option', { value: '', textContent: '(sin perfiles)' }));
+  list.forEach(n => s.append(el('option', { value: n, textContent: n })));
+}
+async function loadSettings() {
+  settings = await (await fetch('/api/settings')).json();
+  saved = JSON.stringify(settings);
+  // Cambios sin guardar que había antes de cambiar el idioma (la página se recarga)
+  const pend = sessionStorage.getItem('mimicPendiente');
+  if (pend) { sessionStorage.removeItem('mimicPendiente'); try { settings = JSON.parse(pend); } catch (e) {} }
+  style = settings.style = settings.style || {};
+  I18N.setLang(style.idioma || 'auto'); I18N.autoTranslate();
+  document.getElementById('idioma').value = style.idioma || 'auto';
+  buildForm(); changed(true);
+}
+let lastError = null;
+async function loadState() {
+  const d = await (await fetch('/state')).json();
+  cfgInfo = d.config;
+  if (d.error && d.error !== lastError) estado(d.error, true);
+  lastError = d.error;
+  const di = document.getElementById('driverInfo');
+  if (cfgInfo) {
+    const src = { plugin: 'tamaño real del plugin', tabla: 'tamaño de la lista de OTD', estimado: 'tamaño estimado', config: 'tamaño del config.xml' }[cfgInfo.sizeSource] || '';
+    di.textContent = cfgInfo.driver === 'otd' ? 'OpenTabletDriver' + (cfgInfo.plugin ? '' : ' (sin plugin)') : 'TabletDriver (hawku)';
+    di.title = cfgInfo.driver === 'otd' ? `${cfgInfo.tabletName || ''} · ${cfgInfo.plugin ? 'plugin conectado' : 'sin plugin: posición por cursor'} · ${src}` : 'TabletDriver (hawku / Devocub)';
+    di.className = 'pill ' + (cfgInfo.driver !== 'otd' || cfgInfo.plugin ? 'on' : '');
+  } else { di.textContent = 'Driver no detectado'; di.className = 'pill off'; }
+  try {
+    const t = await (await fetch('/api/tosu')).json(), ti = document.getElementById('tosuInfo');
+    ti.textContent = t.conectado ? 'tosu conectado' : 'tosu no está abierto'; ti.className = 'pill ' + (t.conectado ? 'on' : 'off');
+  } catch (e) {}
+  sizeHint();
+}
+setInterval(loadState, 3000);
+
+function estado(t, err) { const e = document.getElementById('estado'); e.textContent = t; e.className = 'status' + (err ? ' err' : ''); }
+// ---------- Tamaño en OBS y simulador de Twitch
+const PRESETS = {
+  esquina: { w: 640, h: 360, game: [0, 0, 1920, 1080], pos: [1920 - 640 - 20, 1080 - 360 - 20] },
+  columna: { w: 620, h: 1060, game: [0, 0, 1280, 720], pos: [1290, 10] },
+  barra:   { w: 1280, h: 340, game: [0, 0, 1280, 720], pos: [0, 730] },
+};
+const prefs = Object.assign({ preset: 'esquina', w: 640, h: 360, twitch: false, envio: 'juntos', libreGame: 'full' }, JSON.parse(localStorage.getItem('ttPreview') || '{}'));
+const LIBRE = () => prefs.preset === 'libre';
+const CAJAS_DEF = { tab: { x: 1250 / 1920, y: 690 / 1080, w: 400 / 1920, h: 370 / 1080 }, panel: { x: 1660 / 1920, y: 690 / 1080, w: 240 / 1920, h: 370 / 1080 },
+  diana: { x: 1660 / 1920, y: 440 / 1080, w: 240 / 1920, h: 240 / 1080 } };
+// Proporción fija: la tableta (ancho/alto real + la línea de texto de abajo) y la diana (cuadrada)
+function ratio(k) {
+  if (k === 'diana') return { A: 1, extra: 0 };
+  if (k !== 'tab') return null;
+  const f = cfgInfo && cfgInfo.full ? cfgInfo.full : { w: 152, h: 95 };
+  const txt = get('mostrarTexto', { def: true }) ? 50 * (get('escalaUI', { def: 1 }) || 1) : 0;
+  return { A: f.w / f.h, extra: txt };
+}
+// Ajusta el alto de las cajas con proporción fija a su ancho (por si cambió la tableta o el texto)
+function fixRatios(c) {
+  for (const k of ['tab', 'diana']) {
+    const r = ratio(k); if (!c[k]) continue;
+    let w = c[k].w * 1920, h = w / r.A + r.extra;
+    if (c[k].y * 1080 + h > 1080) { h = 1080 - c[k].y * 1080; w = (h - r.extra) * r.A; }
+    c[k].w = w / 1920; c[k].h = h / 1080;
+  }
+  return c;
+}
+function currentSize() {
+  if (LIBRE()) return { w: 1920, h: 1080, game: prefs.libreGame === '720' ? [0, 0, 1280, 720] : [0, 0, 1920, 1080], pos: [0, 0] };
+  if (prefs.preset === 'custom') return { w: prefs.w, h: prefs.h, game: [0, 0, 1920, 1080], pos: [1920 - prefs.w - 20, 1080 - prefs.h - 20] };
+  return PRESETS[prefs.preset] || PRESETS.esquina;
+}
+function urls() {
+  const o = location.origin + '/';
+  return prefs.envio === 'separados' ? [['Tableta', o + '?parte=tableta'], ['Resultados', o + '?parte=resultados'], ['Diana', o + '?parte=diana']] : [['', o]];
+}
+let lastUrls = '';
+function renderUrls() {
+  const list = urls(), key = JSON.stringify(list);
+  if (key === lastUrls) return; lastUrls = key;
+  const box = document.getElementById('urls'); box.innerHTML = '';
+  list.forEach(([name, u]) => {
+    const b = el('button', { textContent: 'Copiar' });
+    b.onclick = () => navigator.clipboard.writeText(u).then(() => estado('URL copiada' + (name ? ' (' + name.toLowerCase() + ')' : '')));
+    box.append(...(name ? [el('span', { textContent: name + ':' })] : []), el('code', { textContent: u }), b);
+  });
+}
+function sizeHint() {
+  const c = currentSize(), f = document.getElementById('vista'), stage = document.getElementById('stage'), game = document.getElementById('game');
+  const sep = prefs.envio === 'separados';
+  document.getElementById('tamano').textContent = LIBRE()
+    ? `${sep ? 'Cada fuente' : 'Fuente de navegador'} en OBS: 1920 × 1080 en la posición 0, 0 (cubre toda la escena; el fondo es transparente)`
+    : sep ? 'Cada fuente en OBS: del tamaño que quieras (en Propiedades); cada parte llena su fuente'
+          : `Fuente de navegador en OBS: ${c.w} × ${c.h} (en Propiedades, sin achicarla con el mouse)`;
+  document.getElementById('libreOpts').style.display = LIBRE() ? '' : 'none';
+  document.getElementById('editor').style.display = LIBRE() ? 'block' : 'none';
+  renderUrls();
+  f.style.width = c.w + 'px'; f.style.height = c.h + 'px';
+  if (prefs.twitch || LIBRE()) {
+    const box = document.getElementById('previewBox');
+    const fit = Math.min((box.clientWidth - 48) / 1920, (box.clientHeight - 48) / 1080);
+    const sc = prefs.twitch ? Math.min(fit, 1340 / 1920) : Math.min(fit, 1);
+    stage.style.width = '1920px'; stage.style.height = '1080px';
+    stage.style.transform = `scale(${sc})`; stage.style.transformOrigin = 'center';
+    stage.style.margin = `${-1080 * (1 - sc) / 2}px ${-1920 * (1 - sc) / 2}px`;
+    stage.style.background = '#0b0b0e';
+    const [gx, gy, gw, gh] = c.game;
+    Object.assign(game.style, { display: 'flex', left: gx + 'px', top: gy + 'px', width: gw + 'px', height: gh + 'px' });
+    game.textContent = `osu! ${gw}×${gh}`;
+    f.style.left = c.pos[0] + 'px'; f.style.top = c.pos[1] + 'px';
+  } else {
+    Object.assign(stage.style, { width: c.w + 'px', height: c.h + 'px', transform: '', margin: '0', background: 'transparent' });
+    game.style.display = 'none'; f.style.left = '0px'; f.style.top = '0px';
+  }
+  positionBoxes();
+}
+
+// ---------- Editor de acomodo libre: arrastrar para mover, el círculo de la esquina para cambiar el tamaño
+const getCajas = () => { const c = Object.assign(JSON.parse(JSON.stringify(CAJAS_DEF)), JSON.parse(JSON.stringify(style.cajas || {}))); return fixRatios(c); };
+function positionBoxes() {
+  const c = getCajas();
+  document.querySelectorAll('#editor .caja').forEach(d => {
+    const b = c[d.dataset.k];
+    Object.assign(d.style, { left: b.x * 1920 + 'px', top: b.y * 1080 + 'px', width: b.w * 1920 + 'px', height: b.h * 1080 + 'px' });
+  });
+}
+function snap(v, lines, tol) {
+  let best = null;
+  for (const l of lines) if (Math.abs(v - l) <= tol && (best === null || Math.abs(v - l) < Math.abs(v - best))) best = l;
+  return best;
+}
+document.querySelectorAll('#editor .caja').forEach(d => {
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault(); d.setPointerCapture(e.pointerId); d.classList.add('activa');
+    const k = d.dataset.k, resize = e.target.tagName === 'I', R = ratio(k);
+    const sc = document.getElementById('stage').getBoundingClientRect().width / 1920;
+    const c0 = getCajas(), b0 = { x: c0[k].x * 1920, y: c0[k].y * 1080, w: c0[k].w * 1920, h: c0[k].h * 1080 };
+    const g = currentSize().game, M = 10;
+    // Líneas a las que se pega: bordes de la escena (con margen), del juego y de las otras partes
+    const LX = [M, 1920 - M, g[0] + g[2], g[0] + g[2] + M], LY = [M, 1080 - M, g[1] + g[3], g[1] + g[3] + M];
+    for (const ok of Object.keys(c0)) if (ok !== k) {
+      const o = { x: c0[ok].x * 1920, y: c0[ok].y * 1080, w: c0[ok].w * 1920, h: c0[ok].h * 1080 };
+      LX.push(o.x, o.x + o.w, o.x - M, o.x + o.w + M); LY.push(o.y, o.y + o.h, o.y - M, o.y + o.h + M);
+    }
+    const gv = document.getElementById('guiaV'), gh = document.getElementById('guiaH');
+    const move = ev => {
+      const dx = (ev.clientX - e.clientX) / sc, dy = (ev.clientY - e.clientY) / sc, tol = 14 / sc * 0.5 + 6;
+      let { x, y, w, h } = b0; let sx = null, sy = null;
+      if (resize && R) {
+        // Mantiene la proporción: el ancho manda y el alto se calcula (la tableta nunca queda deforme)
+        const hOf = w => w / R.A + R.extra, wOf = h => (h - R.extra) * R.A;
+        w = Math.max(120, Math.max(b0.w + dx, wOf(b0.h + dy))); 
+        const r = snap(x + w, LX, tol), bt = snap(y + hOf(w), LY, tol);
+        if (r !== null) { w = r - x; sx = r; } else if (bt !== null) { w = wOf(bt - y); sy = bt; }
+        w = Math.min(w, 1920 - x, wOf(1080 - y)); h = hOf(w);
+      } else if (resize) {
+        w = Math.max(120, b0.w + dx); h = Math.max(80, b0.h + dy);
+        const r = snap(x + w, LX, tol); if (r !== null) { w = r - x; sx = r; }
+        const bt = snap(y + h, LY, tol); if (bt !== null) { h = bt - y; sy = bt; }
+        w = Math.min(w, 1920 - x); h = Math.min(h, 1080 - y);
+      } else {
+        x = Math.min(Math.max(0, b0.x + dx), 1920 - w); y = Math.min(Math.max(0, b0.y + dy), 1080 - h);
+        const l = snap(x, LX, tol), r = snap(x + w, LX, tol);
+        if (l !== null) { x = l; sx = l; } else if (r !== null) { x = r - w; sx = r; }
+        const t = snap(y, LY, tol), bt = snap(y + h, LY, tol);
+        if (t !== null) { y = t; sy = t; } else if (bt !== null) { y = bt - h; sy = bt; }
+      }
+      gv.style.display = sx !== null ? 'block' : 'none'; gv.style.left = sx + 'px';
+      gh.style.display = sy !== null ? 'block' : 'none'; gh.style.top = sy + 'px';
+      const c = getCajas(); c[k] = { x: x / 1920, y: y / 1080, w: w / 1920, h: h / 1080 };
+      style.cajas = c; positionBoxes(); changed();
+    };
+    const up = () => { d.removeEventListener('pointermove', move); d.removeEventListener('pointerup', up); d.classList.remove('activa'); gv.style.display = gh.style.display = 'none'; };
+    d.addEventListener('pointermove', move); d.addEventListener('pointerup', up);
+  });
+});
+function syncPreset() {
+  const libre = style.colocacion === 'libre';
+  if (libre && prefs.preset !== 'libre') prefs.preset = 'libre';
+  if (!libre && prefs.preset === 'libre') prefs.preset = 'esquina';
+  document.getElementById('preset').value = prefs.preset;
+  document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
+  localStorage.setItem('ttPreview', JSON.stringify(prefs));
+}
+function savePrefs() { localStorage.setItem('ttPreview', JSON.stringify(prefs)); sizeHint(); }
+document.getElementById('preset').value = prefs.preset;
+document.getElementById('twitchView').checked = !!prefs.twitch;
+document.getElementById('cw').value = prefs.w; document.getElementById('ch').value = prefs.h;
+document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
+document.getElementById('preset').onchange = e => {
+  prefs.preset = e.target.value; document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
+  style.colocacion = LIBRE() ? 'libre' : 'auto'; if (LIBRE() && !style.cajas) style.cajas = getCajas();
+  // Con el juego a pantalla completa en el stream conviene que aparezca solo al jugar; con overlay alrededor, siempre
+  style.mostrarCuando = currentSize().game[2] >= 1920 ? 'jugando' : 'siempre'; buildForm();
+  savePrefs(); changed();
+  if (LIBRE() && !previewingResults) document.getElementById('verResultados').onclick();
+};
+document.getElementById('envio').value = prefs.envio;
+document.getElementById('envio').onchange = e => { prefs.envio = e.target.value; savePrefs(); };
+document.getElementById('libreGame').value = prefs.libreGame;
+document.getElementById('libreGame').onchange = e => { prefs.libreGame = e.target.value; style.mostrarCuando = prefs.libreGame === 'full' ? 'jugando' : 'siempre'; buildForm(); savePrefs(); changed(); };
+document.getElementById('twitchView').onchange = e => { prefs.twitch = e.target.checked; savePrefs(); };
+document.getElementById('cw').oninput = e => { prefs.w = Math.max(200, +e.target.value || 640); savePrefs(); };
+document.getElementById('ch').oninput = e => { prefs.h = Math.max(150, +e.target.value || 320); savePrefs(); };
+window.addEventListener('resize', sizeHint);
+
+function changed(initial) {
+  const dirty = JSON.stringify(settings) !== saved;
+  if (!initial) estado(dirty ? 'Cambios sin guardar' : 'Guardado');
+  syncPreset();
+  document.getElementById('vista').contentWindow?.postMessage({ type: 'previewStyle', style }, location.origin);
+  sizeHint();
+}
+
+document.getElementById('guardar').onclick = async () => {
+  for (const k of OCULTAS) delete style[k];   // las fijas no se guardan: siempre usan el estilo de la app
+  const r = await api('/api/settings', { style, driverConfig: settings.driverConfig, driver: settings.driver || 'auto', tosuActivado: settings.tosuActivado ?? true });
+  if (r.ok) { saved = JSON.stringify(settings); estado('Guardado'); setTimeout(loadState, 1200); }
+};
+let previewingResults = false;
+document.getElementById('verResultados').onclick = async () => {
+  previewingResults = !previewingResults;
+  const btn = document.getElementById('verResultados');
+  let session = { type: 'session', show: false };
+  if (previewingResults) {
+    const d = await (await fetch('/api/ultima-sesion')).json();
+    session = { type: 'session', show: true, summary: d.summary };
+    estado(d.ejemplo ? 'Vista previa con datos de ejemplo (todavía no hay partidas guardadas)' : 'Vista previa de tu última partida');
+  }
+  btn.textContent = previewingResults ? 'Volver a la vista normal' : 'Vista previa de resultados';
+  document.getElementById('vista').contentWindow.postMessage({ type: 'previewSession', session }, location.origin);
+  setTimeout(sizeHint, 50);
+};
+document.getElementById('restaurar').onclick = () => {
+  if (!confirm(I18N.tr('¿Volver todo el estilo a los valores por defecto? Puedes deshacerlo antes de guardar.'))) return;
+  settings.style = style = { ...DEFAULTS }; buildForm(); changed();
+};
+document.getElementById('deshacer').onclick = () => { settings = JSON.parse(saved); style = settings.style; buildForm(); changed(); };
+document.getElementById('guardarPerfil').onclick = async () => {
+  const n = document.getElementById('nombrePerfil').value.trim();
+  if (!n) return estado('Escribe un nombre para el perfil', true);
+  if (JSON.stringify(settings) !== saved) await document.getElementById('guardar').onclick();
+  const r = await api('/api/perfiles/guardar?nombre=' + encodeURIComponent(n));
+  if (r.ok) { estado('Perfil guardado'); loadProfiles(); }
+};
+document.getElementById('cargarPerfil').onclick = async () => {
+  const n = document.getElementById('perfiles').value; if (!n) return;
+  const r = await api('/api/perfiles/cargar?nombre=' + encodeURIComponent(n));
+  if (r.ok) { await loadSettings(); estado('Perfil cargado'); }
+};
+document.getElementById('borrarPerfil').onclick = async () => {
+  const n = document.getElementById('perfiles').value; if (!n) return;
+  const r = await api('/api/perfiles/borrar?nombre=' + encodeURIComponent(n));
+  if (r.ok) { estado('Perfil borrado'); loadProfiles(); }
+};
+document.getElementById('vista').onload = () => changed(true);
+// Idioma: se guarda enseguida (solo el idioma) y la página se recarga; lo que no guardaste se conserva
+document.getElementById('idioma').onchange = async e => {
+  const v = e.target.value, base = JSON.parse(saved);
+  base.style = Object.assign({}, base.style, { idioma: v });
+  const r = await api('/api/settings', { style: base.style, driverConfig: base.driverConfig, driver: base.driver || 'auto', tosuActivado: base.tosuActivado ?? true });
+  if (!r.ok) return;
+  style.idioma = v;
+  if (JSON.stringify(settings) !== JSON.stringify(Object.assign(base, { style: base.style }))) sessionStorage.setItem('mimicPendiente', JSON.stringify(settings));
+  skipUnload = true; location.reload();
+};
+let skipUnload = false;
+window.addEventListener('beforeunload', e => { if (!skipUnload && JSON.stringify(settings) !== saved) e.preventDefault(); });
+
+(async () => { await loadImages(); await loadSettings(); await loadProfiles(); await loadState(); })();
+</script>
+</body>
+</html>

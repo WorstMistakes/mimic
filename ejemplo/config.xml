@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<Configuration xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ConfigVersion>1</ConfigVersion>
+  <TabletArea><Width>60</Width><Height>33.75</Height><X>76.2</X><Y>47.6</Y><Rotation>0</Rotation></TabletArea>
+  <TabletFullArea><Width>152.4</Width><Height>95.25</Height><X>76.2</X><Y>47.625</Y><Rotation>0</Rotation></TabletFullArea>
+  <ForceAspectRatio>true</ForceAspectRatio>
+  <Rotation>0</Rotation>
+  <Invert>false</Invert>
+  <ForceFullArea>true</ForceFullArea>
+  <OutputMode>Absolute</OutputMode>
+  <ScreenArea><Width>1920</Width><Height>1080</Height><X>0</X><Y>0</Y><Rotation>0</Rotation></ScreenArea>
+  <DesktopSize><Width>1920</Width><Height>1080</Height><X>0</X><Y>0</Y><Rotation>0</Rotation></DesktopSize>
+  <AutomaticDesktopSize>true</AutomaticDesktopSize>
+</Configuration>
