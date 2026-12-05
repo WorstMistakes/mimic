@@ -1,4 +1,4 @@
-# Tablet Tracker: plan (v2)
+# mimic: plan (v2)
 
 ## Objetivo
 Overlay para OBS que muestre la tableta a su tamaño físico real, el área activa exacta y el lápiz en tiempo real. Personalizable con imágenes (foto de la tableta, cover IRL, etc.). Pensado para jugadores de osu! con drivers custom.
@@ -39,3 +39,11 @@ Revisado el código fuente:
 - **A (recomendada para empezar):** app externa que lee config.xml + .cfg (tamaño real y área exactos) y calcula la posición del lápiz invirtiendo el mapeo cursor → área. Es exacta mientras el lápiz está dentro del área. No hay presión ni hover. No toca el driver.
 - **B (después):** fork del driver que envíe posición cruda, presión y hover por UDP/memoria compartida. Datos perfectos, pero hay que usar esa versión del driver.
 - El plugin de OTD sigue en el plan para quienes usan OTD; el overlay es el mismo para todos los drivers.
+
+## Próximas versiones: app de escritorio propia
+
+Hoy Personalizar es una página web que mimic abre en una ventana propia con el motor de Edge (modo app). El overlay sigue siendo una fuente de navegador de OBS.
+
+- **Paso 1 (v0.2):** ventana embebida con WebView2 (por ejemplo pywebview), con su propio proceso, ícono y barra de título de mimic, sin depender del ejecutable de Edge.
+- **Paso 2 (más adelante):** app de escritorio escrita desde cero (por ejemplo C# con WinUI/WPF, o Tauri), con nuestras propias reglas de interfaz y componentes: bandeja, Personalizar y vista previa en un solo programa.
+- Esto suma trabajo y peso, así que conviene hacerlo cuando el formato de estilos y perfiles esté estable, para no reescribir dos veces.
