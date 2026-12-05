@@ -23,7 +23,9 @@
 
 - **OpenTabletDriver** (with the included plugin for exact pen position and pressure) and **TabletDriver by hawku / Devocub**. The app finds your driver by itself.
 - **tosu** for game data (optional: without it you still get the tablet and pen).
-- **OBS** through a Browser Source. Windows only for now.
+- **OBS** through a Browser Source, or **tosu's in-game overlay**: mimic installs itself as a tosu counter. Windows only for now.
+
+mimic.exe is a small native app (under 1 MB, a few MB of RAM). Game data is read by the overlay straight from tosu.
 
 ## Install
 
@@ -47,14 +49,15 @@ Pick how you stream (fullscreen corner, column next to the game, bottom bar or a
 
 ## Run from source
 
+mimic.exe is written in Rust (`nativo/`); the overlay and Customize are plain HTML in `overlay/`.
+
 ```
-pip install pystray pillow
-python mimic.py          # tray app
-python server.py         # server only (console)
-python server.py --demo  # no tablet needed: simulated cursor
+cd nativo
+cargo run -- --res ..          # tray app using the repo's overlay/
+cargo run -- --res .. --demo   # no tablet needed: simulated cursor
 ```
 
-Build the downloads on Windows with `empaquetar\construir.bat` (PyInstaller, plus [Inno Setup 6](https://jrsoftware.org/isdl.php) for the installer).
+Build the downloads on Windows with `empaquetar\construir.bat` (needs Rust, plus [Inno Setup](https://jrsoftware.org/isdl.php) for the installer). Pushing a `v*` tag builds them on GitHub Actions and publishes a Release.
 
 ## Where your data lives
 

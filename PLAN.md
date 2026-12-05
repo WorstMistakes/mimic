@@ -60,7 +60,7 @@ Motivo: con el servidor en Python, el tracking a veces se traba y osu! pierde fr
 
 **Se mantiene:** el diseño, Personalizar, los perfiles, los datos en %APPDATA%\mimic y el plugin de OTD.
 
-**Fases**
+**Fases** (rama `v0.2-tosu`: las tres hechas y probadas con un tosu simulado; falta la prueba real)
 1. mimic.exe en Rust con `/events`, ajustes, imágenes, perfiles y detección. El overlay actual ya funciona con eso (sin panel de partida). Prueba: tracking fluido y frametime.
 2. Análisis y datos del juego en JS desde tosu. Vuelve el panel de resultados.
 3. Contador instalado en tosu, instalador nuevo (sin Python) y README.
