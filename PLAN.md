@@ -40,6 +40,31 @@ Revisado el código fuente:
 - **B (después):** fork del driver que envíe posición cruda, presión y hover por UDP/memoria compartida. Datos perfectos, pero hay que usar esa versión del driver.
 - El plugin de OTD sigue en el plan para quienes usan OTD; el overlay es el mismo para todos los drivers.
 
+## v0.2: contador de tosu + ayudante nativo (elegido el 5/12/2026)
+
+Motivo: con el servidor en Python, el tracking a veces se traba y osu! pierde frametime. tosu ya corre, ya lee el juego y ya sirve overlays (también dentro del juego), pero no da la posición del cursor ni el área de la tableta. Entonces:
+
+**mimic.exe (Rust, un solo archivo de pocos MB, con ícono en la bandeja)**
+- Lee el área del driver: Devocub/hawku (config.xml) y OpenTabletDriver (settings.json), con la misma detección que hoy (procesos, historial de Windows, disco en segundo plano).
+- Posición del lápiz: hilo propio que lee el cursor a 1000 Hz (Devocub) o recibe el UDP del plugin de OTD (7374), y la envía al overlay solo cuando cambia, hasta 240 veces por segundo.
+- Servidor en 127.0.0.1:7373: `/events` (config + lápiz), Personalizar y su API (ajustes, imágenes, perfiles, detectar, examinar), y guardar/leer sesiones.
+- Instala o actualiza el contador en la carpeta `static` de tosu.
+- Nada de análisis ni de datos del juego: eso queda en el navegador.
+
+**Overlay = contador de tosu (`static/mimic`)**
+- `metadata.txt` para que aparezca en la lista de tosu y en su overlay in-game.
+- Lee el juego directo de tosu (WebSocket v2 y precise): estado, mods, tiempo, hits, notas del mapa, fondo y skin.
+- El análisis (zona usada, error de aim, panel de resultados) pasa de `analisis.py` a JavaScript.
+- El lápiz y el área los toma de mimic.exe (`http://127.0.0.1:7373/events`).
+- Al terminar una partida manda el resumen a mimic.exe para guardarlo en `sesiones`.
+
+**Se mantiene:** el diseño, Personalizar, los perfiles, los datos en %APPDATA%\mimic y el plugin de OTD.
+
+**Fases**
+1. mimic.exe en Rust con `/events`, ajustes, imágenes, perfiles y detección. El overlay actual ya funciona con eso (sin panel de partida). Prueba: tracking fluido y frametime.
+2. Análisis y datos del juego en JS desde tosu. Vuelve el panel de resultados.
+3. Contador instalado en tosu, instalador nuevo (sin Python) y README.
+
 ## Próximas versiones: mimic en Rust con Tauri
 
 Hoy el backend es Python (unas 2.200 líneas) empaquetado con PyInstaller, y Personalizar se abre en una ventana de Edge en modo app. El overlay es una fuente de navegador de OBS y eso no cambia.
