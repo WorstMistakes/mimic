@@ -42,10 +42,17 @@ El .exe todavía no está firmado, así que Windows puede mostrar "Windows prote
 
 ### Primeros pasos
 
-1. Abrí mimic. Aparece un ícono junto al reloj: rosa si todo anda, gris si falta el driver.
-2. Si usás OpenTabletDriver: corré `instalar-plugin-otd.bat` (el instalador puede hacerlo), reiniciá OTD y activá el filtro **mimic (overlay OBS)**.
-3. Clic derecho en el ícono › **Copiar URL para OBS**. En OBS agregá una **Fuente de navegador** con esa URL y el tamaño que indica Personalizar (por ejemplo 640 × 360). Dejala en 60 FPS: más no se ve en el stream y le saca rendimiento a osu!.
-4. Clic derecho › **Personalizar** para cambiar colores, imágenes, disposición e idioma (Español / English).
+1. Abrí `mimic.exe` una vez. Se abre Personalizar y aparece un ícono junto al reloj: rosa si todo anda, gris si falta el driver.
+2. Desde ahí mimic arranca solo y escondido con Windows (sin ícono ni ventanas). Si lo querés sacar del inicio: abrí `mimic.exe`, clic derecho en el ícono y destildá **Iniciar con Windows**.
+3. Si usás OpenTabletDriver: corré `instalar-plugin-otd.bat` (el instalador puede hacerlo), reiniciá OTD y activá el filtro **mimic (overlay OBS)**.
+
+### En tosu
+
+mimic se instala solo como contador de tosu (`static/mimic`), así que lo ves en la lista de tosu y en su overlay dentro del juego, junto a tus otros contadores. En OBS usá la URL que te da tosu para **mimic** (por ejemplo `http://127.0.0.1:24050/mimic/`), en una Fuente de navegador de 640 × 360 y 60 FPS.
+
+Sin tosu también anda: la URL es `http://127.0.0.1:7373/`.
+
+Para cambiar colores, imágenes e idioma abrí `http://127.0.0.1:7373/personalizar` (o abrí `mimic.exe` otra vez).
 
 ## Personalizar
 

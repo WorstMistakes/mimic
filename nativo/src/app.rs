@@ -117,7 +117,19 @@ pub fn toggle_autostart() {
     if autostart_enabled() {
         let _ = k.delete_value("mimic");
     } else if let Ok(exe) = std::env::current_exe() {
-        let _ = k.set_value("mimic", &format!("\"{}\"", exe.display()));
+        let _ = k.set_value("mimic", &format!("\"{}\" --oculto", exe.display()));
+    }
+}
+
+/// Si ya estaba en el inicio de Windows (de una versión anterior), que arranque escondido y desde este exe.
+#[cfg(windows)]
+pub fn fix_autostart() {
+    use winreg::{enums::*, RegKey};
+    let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, KEY_SET_VALUE | KEY_READ) else { return };
+    let (Ok(old), Ok(exe)) = (k.get_value::<String, _>("mimic"), std::env::current_exe()) else { return };
+    let new = format!("\"{}\" --oculto", exe.display());
+    if old != new {
+        let _ = k.set_value("mimic", &new);
     }
 }
 

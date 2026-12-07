@@ -5,12 +5,14 @@
 //!
 //! Uso:  mimic.exe                  ícono en la bandeja
 //!       mimic.exe --sin-bandeja    solo el servidor
+//!       mimic.exe --oculto         sin ícono ni ventanas (así arranca con Windows)
 //!       mimic.exe --demo           cursor simulado y config de ejemplo
 //!       mimic.exe --res <carpeta>  usa overlay/ y datos/ de esa carpeta (desarrollo)
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod counter;
 mod detect;
 mod driver;
 mod http;
@@ -54,7 +56,8 @@ fn main() {
     let has = |f: &str| args.iter().any(|a| a == f);
     let res = args.iter().position(|a| a == "--res").and_then(|i| args.get(i + 1)).map(std::path::PathBuf::from);
     let demo = has("--demo");
-    let tray = !has("--sin-bandeja");
+    let oculto = has("--oculto");
+    let tray = !has("--sin-bandeja") && !oculto;
 
     let p = paths::init(res);
     if let Ok(mut f) = std::fs::File::create(p.data.join("mimic.log")) {
@@ -69,7 +72,9 @@ fn main() {
     if let Err(e) = http::start(st.clone(), port) {
         // Ya hay un mimic abierto (o algo usa el puerto): abrimos Personalizar y listo
         log!("El puerto {port} está ocupado ({e}): abro Personalizar del mimic que ya está abierto.");
-        app::open_customize(port);
+        if !oculto {
+            app::open_customize(port);
+        }
         return;
     }
     log!("mimic {} listo en http://127.0.0.1:{port}/  (datos en {})", env!("CARGO_PKG_VERSION"), p.data.display());
@@ -91,11 +96,22 @@ fn main() {
         let st = st.clone();
         std::thread::spawn(move || input::detect_bg(st));
     }
+    {
+        let st = st.clone();
+        std::thread::spawn(move || counter::keep_installed(st));
+    }
 
     // Primera vez: se abre Personalizar para que se vea que arrancó
+    #[cfg(windows)]
+    app::fix_autostart();
     let welcome = p.data.join(".bienvenida");
     if tray && !welcome.is_file() {
         let _ = std::fs::write(&welcome, "");
+        // Arranca solo y escondido con Windows, para no tener que abrirlo nunca
+        #[cfg(windows)]
+        if !app::autostart_enabled() {
+            app::toggle_autostart();
+        }
         app::open_customize(port);
     }
 

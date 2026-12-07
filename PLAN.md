@@ -48,7 +48,8 @@ Primero se eligió "contador de tosu + ayudante nativo". Después mim02 resolvi�
 - Lee el área del driver: Devocub/hawku (config.xml) y OpenTabletDriver (settings.json), con detección por procesos, historial de Windows y disco en segundo plano.
 - Posición del lápiz: hilo propio que lee el cursor a unos 500 Hz (Devocub) o recibe el UDP del plugin de OTD (7374), y la envía solo cuando cambia, hasta 240 veces por segundo.
 - Servidor en 127.0.0.1:7373: el overlay, Personalizar y su API (ajustes, imágenes, perfiles, detectar, examinar), `/events` (SSE con config y lápiz) y `/api/tableta` (foto del momento) para cualquier otro overlay.
-- Nada de tosu, notas, panel, resultados ni sesiones.
+- Se instala solo como contador de tosu (`static/mimic`) y arranca escondido con Windows (`--oculto`, sin ícono): mim02 no quiere otra app abierta aparte de osu!, tosu y OBS. tosu no da la posición del cursor, por eso hace falta este ayudante.
+- Nada de notas, panel, resultados ni sesiones.
 
 **Overlay:** tableta a escala real, área, lápiz con estela y presión, y medidas del área. Se puede embeber en otro overlay con `?mimic=http://127.0.0.1:7373`.
 

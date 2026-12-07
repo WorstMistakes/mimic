@@ -42,10 +42,17 @@ The .exe is not signed yet, so Windows may show "Windows protected your PC": cli
 
 ### First steps
 
-1. Open mimic. An icon appears next to the clock: pink when everything works, grey if the driver is missing.
-2. OpenTabletDriver users: run `instalar-plugin-otd.bat` (the installer can do it), restart OTD and enable the **mimic (overlay OBS)** filter.
-3. Right-click the icon › **Copy URL for OBS**. In OBS add a **Browser Source** with that URL and the size Customize shows (for example 640 × 360). Keep it at 60 FPS: more won't show on stream and costs osu! performance.
-4. Right-click › **Customize** to change colors, images, layout and language (English / Español).
+1. Open `mimic.exe` once. Customize opens and an icon appears next to the clock: pink when everything works, grey if the driver is missing.
+2. From then on mimic starts by itself, hidden, with Windows (no icon, no windows). To take it out of startup: open `mimic.exe`, right-click the icon and untick **Start with Windows**.
+3. If you use OpenTabletDriver: run `instalar-plugin-otd.bat` (the installer can do it), restart OTD and enable the **mimic (overlay OBS)** filter.
+
+### In tosu
+
+mimic installs itself as a tosu counter (`static/mimic`), so it shows up in tosu's list and in its in-game overlay, next to your other counters. In OBS use the URL tosu gives you for **mimic** (for example `http://127.0.0.1:24050/mimic/`) in a 640 × 360 Browser Source at 60 FPS.
+
+It also works without tosu: the URL is `http://127.0.0.1:7373/`.
+
+To change colours, images and language open `http://127.0.0.1:7373/personalizar` (or open `mimic.exe` again).
 
 ## Customize
 
