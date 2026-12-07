@@ -383,7 +383,7 @@ fn handle_post(st: &State, req: &Request) -> Resp {
 }
 
 /// /events: config cuando cambia y el lápiz en cuanto se mueve (hasta `fps` veces por segundo).
-fn events(st: &State, mut stream: TcpStream, origin: Option<&str>) {
+fn events(st: &State, mut stream: TcpStream, origin: Option<&str>, want_fps: Option<i64>) {
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: {}\r\nConnection: keep-alive\r\n\r\n",
         origin.unwrap_or("*")
@@ -392,7 +392,8 @@ fn events(st: &State, mut stream: TcpStream, origin: Option<&str>) {
         return;
     }
     let _ = stream.set_nodelay(true);
-    let fps = settings::int_of(&st.settings(), "fps", 120).clamp(120, 240) as f64;
+    // ?fps=60 desde el overlay: más datos que cuadros dibujados no sirven y gastan CPU en el navegador
+    let fps = want_fps.unwrap_or_else(|| settings::int_of(&st.settings(), "fps", 120)).clamp(30, 240) as f64;
     let min_gap = Duration::from_secs_f64(1.0 / fps);
     let (mut last_version, mut last_seq) = (u64::MAX, u64::MAX);
     let mut last_send = Instant::now() - Duration::from_secs(10);
@@ -449,7 +450,8 @@ fn handle(st: Arc<State>, mut stream: TcpStream, _port: u16) {
         }
         "GET" | "HEAD" if req.path == "/events" => {
             let _ = stream.set_read_timeout(None);
-            events(&st, stream, origin.as_deref());
+            let want = req.q("fps").and_then(|v| v.parse::<i64>().ok());
+            events(&st, stream, origin.as_deref(), want);
         }
         "GET" | "HEAD" => {
             let r = handle_get(&st, &req).unwrap_or_else(|| Resp::err("No encontrado", 404));

@@ -22,7 +22,7 @@ const params = new URLSearchParams(location.search);
 // Servido por mimic.exe, o desde otra página/puerto (por ejemplo, un contador de tosu): ?mimic=http://127.0.0.1:7373
 const MIMIC = params.get('mimic') || (location.port === '7373' ? '' : 'http://127.0.0.1:7373');
 const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');
 const aviso = document.getElementById('aviso');
 
 let cfg = null, style = {}, pen = null, trail = [];
@@ -36,7 +36,7 @@ function img(src) {
   if (!images[src]) {
     const ext = url.split('?')[0].split('.').pop().toLowerCase();
     if ((ext === 'gif' || ext === 'webp') && 'ImageDecoder' in window) images[src] = new AnimImage(url);
-    else { const i = new Image(); i.src = url; images[src] = i; }
+    else { const i = new Image(); i.onload = () => { dirty = true; baseKey = ''; }; i.src = url; images[src] = i; }
   }
   const i = images[src];
   if (i instanceof AnimImage) return i.frame();
@@ -50,7 +50,7 @@ class AnimImage {
       const dec = new ImageDecoder({ data: blob.stream(), type: blob.type || 'image/gif' });
       await dec.tracks.ready; await dec.completed.catch(() => {});
       this.dec = dec; this.count = dec.tracks.selectedTrack ? dec.tracks.selectedTrack.frameCount : 1;
-      await this.decode(0); this.ready = true;
+      await this.decode(0); this.ready = true; dirty = true; baseKey = '';
     }).catch(() => { const i = new Image(); i.src = url; this.static = i; });
   }
   async decode(n) {
@@ -69,7 +69,7 @@ class AnimImage {
   frame() {
     if (this.static) return this.static.complete && this.static.naturalWidth ? this.static : null;
     if (!this.ready) return null;
-    if (this.count > 1 && !this.busy && performance.now() >= this.next) this.decode((this.idx + 1) % this.count);
+    if (this.count > 1) { animating = true; if (!this.busy && performance.now() >= this.next) this.decode((this.idx + 1) % this.count); }
     return this.canvas;
   }
 }
@@ -111,7 +111,7 @@ function resize() {
   const w = Math.max(100, window.innerWidth), h = Math.max(80, window.innerHeight);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); dirty = true; });
 
 // Dibuja una imagen en un rectángulo: 'cubrir' recorta, 'contener' deja bordes, 'estirar' deforma
 function drawFit(i, x, y, w, h, fit) {
@@ -127,7 +127,9 @@ function roundRect(x, y, w, h, r) {
 
 // Límite de cuadros: 60 por segundo (el stream es de 60); la vista previa de Personalizar baja a 10
 // cuando esa ventana no está en primer plano (por ejemplo, mientras juegas).
-let lastDraw = -1e9;
+// Solo se redibuja cuando algo cambió (lápiz, área, estilo, imagen cargada) o hay algo animado
+// (GIF o texto que se desplaza). Con el lápiz quieto no gasta nada.
+let lastDraw = -1e9, dirty = true, animating = false;
 function frameMs() {
   if (window.top !== window) {
     try { if (!window.top.document.hasFocus()) return 100; } catch (e) { /* otro origen */ }
@@ -137,7 +139,8 @@ function frameMs() {
 function draw(t) {
   requestAnimationFrame(draw);
   if (t - lastDraw < frameMs() - 1) return;
-  lastDraw = t;
+  if (!dirty && !animating) return;
+  lastDraw = t; dirty = false; animating = false;
   resize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!cfg) return;
@@ -146,7 +149,26 @@ function draw(t) {
   if (showText()) drawInfoLine(L.info);
 }
 
+// La tableta y el área casi nunca cambian: se dibujan una vez en un lienzo aparte y se copian.
+// Así, con el lápiz moviéndose, cada cuadro solo pinta una imagen, la estela y el punto.
+let baseKey = '', baseCanvas = null;
 function drawTablet(L) {
+  const k = L.k, tx = mm => mm * k;
+  const key = JSON.stringify([canvas.width, canvas.height, L.tab, cfg.area, cfg.full, style]);
+  const animBase = [S('imagenTableta', ''), S('imagenArea', '')].some(src => src && images[src] instanceof AnimImage);
+  if (key !== baseKey || animBase || !baseCanvas) {
+    baseCanvas = baseCanvas || document.createElement('canvas');
+    if (baseCanvas.width !== canvas.width || baseCanvas.height !== canvas.height) { baseCanvas.width = canvas.width; baseCanvas.height = canvas.height; }
+    const main = ctx; ctx = baseCanvas.getContext('2d');
+    ctx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
+    drawBase(L);
+    ctx = main; baseKey = animBase ? '' : key;
+  }
+  ctx.drawImage(baseCanvas, 0, 0);
+  ctx.save(); ctx.translate(L.tab.x, L.tab.y);
+  drawPen(tx);
+}
+function drawBase(L) {
   const k = L.k, tx = mm => mm * k, W = L.tab.w, H = L.tab.h;
   ctx.save(); ctx.translate(L.tab.x, L.tab.y);
 
@@ -170,8 +192,9 @@ function drawTablet(L) {
   if (ai) { ctx.save(); ctx.beginPath(); ctx.rect(-aw / 2, -ah / 2, aw, ah); ctx.clip(); ctx.globalAlpha = S('opacidadImagenArea', 1); drawFit(ai, -aw / 2, -ah / 2, aw, ah, S('ajusteImagen', 'cubrir')); ctx.restore(); }
   ctx.lineWidth = S('grosorBordeArea', 2); ctx.strokeStyle = S('bordeArea', '#ff5fa2'); if (ctx.lineWidth > 0) ctx.strokeRect(-aw / 2, -ah / 2, aw, ah);
   ctx.restore();
-
-  // Estela y lápiz
+  ctx.restore();
+}
+function drawPen(tx) {
   if (pen && pen.range !== false) {
     const n = trail.length;
     for (let i = 1; i < n; i++) {
@@ -213,6 +236,7 @@ function marqueeText(t, x, y, maxW, opts = {}) {
   const paint = (s, px) => { if (opts.stroke) ctx.strokeText(s, px, y); ctx.fillText(s, px, y); };
   if (w <= maxW) { paint(t, x); return; }
   if (!S('textoDesplazable', true)) { paint(fitText(t, maxW), x); return; }
+  animating = true;
   const size = parseFloat(ctx.font.match(/(\d+(?:\.\d+)?)px/)?.[1] || 16);
   const gap = size * 3, cycle = w + gap;
   const speed = size * 2.2 * S('velocidadDesplazamiento', 1);   // px por segundo, relativo al tamaño de letra
@@ -270,12 +294,13 @@ function drawInfoLine(R) {
 
 // Mensajes de mimic.exe: config (área, tableta, estilo) y lápiz
 function connect() {
-  const es = new EventSource(MIMIC + '/events');
+  const es = new EventSource(MIMIC + '/events?fps=60');
   es.onmessage = ev => onData(JSON.parse(ev.data));
   es.onerror = () => { aviso.style.display = 'block'; aviso.textContent = I18N.tr('Sin conexión con mimic (¿está abierta la app?)'); };
   es.onopen = () => { if (aviso.textContent.startsWith('Sin conexión') || aviso.textContent.startsWith('No connection')) aviso.style.display = 'none'; };
 }
 function onData(d) {
+  dirty = true;
   if (d.type === 'config') {
     style = d.style || {}; I18N.setLang(style.idioma || 'auto');
     cfg = d.config;
@@ -293,8 +318,9 @@ function onData(d) {
 // Vista previa desde la página de personalización (sin guardar)
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data) return;
-  if (e.data.type === 'previewStyle') { style = e.data.style || {}; I18N.setLang(style.idioma || 'auto'); }
+  if (e.data.type === 'previewStyle') { dirty = true; style = e.data.style || {}; I18N.setLang(style.idioma || 'auto'); }
 });
+document.fonts && document.fonts.addEventListener('loadingdone', () => { dirty = true; });
 connect();
 requestAnimationFrame(draw);
 </script>
