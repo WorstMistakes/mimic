@@ -1,4 +1,4 @@
-//! Acciones de la app: abrir Personalizar, copiar la URL, carpeta de sesiones, idioma, inicio con Windows.
+//! Acciones de la app: abrir Personalizar, copiar la URL, idioma, inicio con Windows.
 
 use serde_json::Value;
 
@@ -95,15 +95,6 @@ pub fn copy_obs_url(port: u16) {
     }
     #[cfg(not(windows))]
     let _ = u;
-}
-
-pub fn open_sessions() {
-    let dir = paths::data("sesiones");
-    let _ = std::fs::create_dir_all(&dir);
-    #[cfg(windows)]
-    {
-        let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-    }
 }
 
 // Iniciar con Windows: una entrada en HKCU\...\Run

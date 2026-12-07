@@ -1,6 +1,6 @@
 # mimic
 
-**Tu tableta de osu!, en vivo en el stream.** mimic es un overlay para OBS que muestra tu tableta a tamaño real, tu área activa exacta y tu lápiz en tiempo real, con las notas del mapa y tus estadísticas de aim desde [tosu](https://github.com/KotRikD/tosu).
+**Tu tableta de osu!, en vivo en el stream.** mimic es un overlay para OBS que muestra tu tableta a tamaño real, tu área activa exacta y tu lápiz en tiempo real. Los mismos datos (posición, área, tamaño, rotación) quedan disponibles para cualquier otro overlay.
 
 [English](README.md)
 
@@ -10,22 +10,26 @@
 
 - **Tu tableta a escala real** con tu área activa, leída directo del driver. Si cambiás el área en el driver, el overlay la sigue.
 - **Tu lápiz en tiempo real**, con estela, y presión y hover si usás el plugin de OpenTabletDriver.
-- **Las notas del mapa sobre tu tableta** mientras jugás: círculos, sliders y spinners donde tenés que tocarlos, con círculos de aproximación, colores de combo y números de tu skin. Con HR se dan vuelta igual que en el juego.
-- **Un panel en vivo**: miss, 300/100/50, precisión de aim, error de aim en mm y cuánto del área usaste, sobre el fondo del mapa con estrellas y BPM.
-- **Un resumen al terminar**: mapa de calor de dónde estuvo tu lápiz, cada miss (dónde estaba el círculo y dónde tu lápiz) y una diana con tu desvío promedio.
-- **Detecta las repeticiones** y nunca las guarda como partidas tuyas.
-
-| Juego a pantalla completa, esquina | Juego al lado de una columna | Notas en vivo |
-|---|---|---|
-| ![](capturas/twitch-esquina.png) | ![](capturas/twitch-columna.png) | ![](capturas/notas-en-vivo.png) |
+- **Las medidas del área** en milímetros debajo de la tableta.
 
 ## Funciona con
 
 - **OpenTabletDriver** (con el plugin incluido para la posición exacta y la presión) y **TabletDriver de hawku / Devocub**. La app encuentra tu driver sola.
-- **tosu** para los datos del juego (opcional: sin tosu igual ves la tableta y el lápiz).
-- **OBS** con una Fuente de navegador, o el **overlay dentro del juego de tosu**: mimic se instala solo como contador de tosu. Por ahora solo Windows.
+- **OBS** con una Fuente de navegador. Por ahora solo Windows.
 
-mimic.exe es una app nativa chica (menos de 1 MB y pocos MB de RAM). Los datos del juego los lee el overlay directo de tosu.
+mimic.exe es una app nativa chica (menos de 1 MB y pocos MB de RAM).
+
+## Datos para otros overlays
+
+mimic.exe sirve los datos de la tableta en `http://127.0.0.1:7373`, para usarlos desde tu propio overlay (por ejemplo, un contador de tosu):
+
+- `GET /api/tableta`: foto del momento. `config.full` (tamaño de la tableta en mm), `config.area` (`w`, `h`, centro `cx`/`cy` y `rot` en grados), `config.corners` (esquinas del área en mm), `config.screen` y `pen` (`x`, `y` en mm, `inside`, y `p` de presión con el plugin de OTD).
+- `GET /events`: lo mismo en vivo (Server-Sent Events). Llega `{"type":"config",...}` cuando cambia el área y `{"type":"pen",...}` cada vez que se mueve el lápiz, hasta 240 veces por segundo.
+
+```js
+const es = new EventSource('http://127.0.0.1:7373/events');
+es.onmessage = e => { const d = JSON.parse(e.data); if (d.type === 'pen') console.log(d.x, d.y); };
+```
 
 ## Instalar
 
@@ -38,7 +42,7 @@ El .exe todavía no está firmado, así que Windows puede mostrar "Windows prote
 
 ### Primeros pasos
 
-1. Abrí mimic. Aparece un ícono junto al reloj: rosa si todo anda, gris si falta el driver o tosu.
+1. Abrí mimic. Aparece un ícono junto al reloj: rosa si todo anda, gris si falta el driver.
 2. Si usás OpenTabletDriver: corré `instalar-plugin-otd.bat` (el instalador puede hacerlo), reiniciá OTD y activá el filtro **mimic (overlay OBS)**.
 3. Clic derecho en el ícono › **Copiar URL para OBS**. En OBS agregá una **Fuente de navegador** con esa URL y el tamaño que indica Personalizar (por ejemplo 640 × 360). Dejala en 60 FPS: más no se ve en el stream y le saca rendimiento a osu!.
 4. Clic derecho › **Personalizar** para cambiar colores, imágenes, disposición e idioma (Español / English).
@@ -61,7 +65,7 @@ Las descargas se arman en Windows con `empaquetar\construir.bat` (necesita Rust,
 
 ## Dónde se guardan tus datos
 
-Instalada: `%APPDATA%\mimic`. Portable o desde el código: la carpeta de la app. Ahí quedan los ajustes, las imágenes que subas, los perfiles y las sesiones.
+Instalada: `%APPDATA%\mimic`. Portable o desde el código: la carpeta de la app. Ahí quedan los ajustes, las imágenes que subas y los perfiles.
 
 ## Licencia
 

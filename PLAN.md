@@ -40,30 +40,21 @@ Revisado el código fuente:
 - **B (después):** fork del driver que envíe posición cruda, presión y hover por UDP/memoria compartida. Datos perfectos, pero hay que usar esa versión del driver.
 - El plugin de OTD sigue en el plan para quienes usan OTD; el overlay es el mismo para todos los drivers.
 
-## v0.2: contador de tosu + ayudante nativo (elegido el 5/12/2026)
+## v0.2: solo tableta, nativo (cambio del 7/12/2026)
 
-Motivo: con el servidor en Python, el tracking a veces se traba y osu! pierde frametime. tosu ya corre, ya lee el juego y ya sirve overlays (también dentro del juego), pero no da la posición del cursor ni el área de la tableta. Entonces:
+Primero se eligió "contador de tosu + ayudante nativo". Después mim02 resolvió el overlay de pp y del juego por su cuenta, así que mimic se enfoca solo en la tableta y vive aparte de tosu.
 
-**mimic.exe (Rust, un solo archivo de pocos MB, con ícono en la bandeja)**
-- Lee el área del driver: Devocub/hawku (config.xml) y OpenTabletDriver (settings.json), con la misma detección que hoy (procesos, historial de Windows, disco en segundo plano).
-- Posición del lápiz: hilo propio que lee el cursor a 1000 Hz (Devocub) o recibe el UDP del plugin de OTD (7374), y la envía al overlay solo cuando cambia, hasta 240 veces por segundo.
-- Servidor en 127.0.0.1:7373: `/events` (config + lápiz), Personalizar y su API (ajustes, imágenes, perfiles, detectar, examinar), y guardar/leer sesiones.
-- Instala o actualiza el contador en la carpeta `static` de tosu.
-- Nada de análisis ni de datos del juego: eso queda en el navegador.
+**mimic.exe (Rust, menos de 1 MB, ícono en la bandeja)**
+- Lee el área del driver: Devocub/hawku (config.xml) y OpenTabletDriver (settings.json), con detección por procesos, historial de Windows y disco en segundo plano.
+- Posición del lápiz: hilo propio que lee el cursor a unos 500 Hz (Devocub) o recibe el UDP del plugin de OTD (7374), y la envía solo cuando cambia, hasta 240 veces por segundo.
+- Servidor en 127.0.0.1:7373: el overlay, Personalizar y su API (ajustes, imágenes, perfiles, detectar, examinar), `/events` (SSE con config y lápiz) y `/api/tableta` (foto del momento) para cualquier otro overlay.
+- Nada de tosu, notas, panel, resultados ni sesiones.
 
-**Overlay = contador de tosu (`static/mimic`)**
-- `metadata.txt` para que aparezca en la lista de tosu y en su overlay in-game.
-- Lee el juego directo de tosu (WebSocket v2 y precise): estado, mods, tiempo, hits, notas del mapa, fondo y skin.
-- El análisis (zona usada, error de aim, panel de resultados) pasa de `analisis.py` a JavaScript.
-- El lápiz y el área los toma de mimic.exe (`http://127.0.0.1:7373/events`).
-- Al terminar una partida manda el resumen a mimic.exe para guardarlo en `sesiones`.
+**Overlay:** tableta a escala real, área, lápiz con estela y presión, y medidas del área. Se puede embeber en otro overlay con `?mimic=http://127.0.0.1:7373`.
 
 **Se mantiene:** el diseño, Personalizar, los perfiles, los datos en %APPDATA%\mimic y el plugin de OTD.
 
-**Fases** (rama `v0.2-tosu`: las tres hechas y probadas con un tosu simulado; falta la prueba real)
-1. mimic.exe en Rust con `/events`, ajustes, imágenes, perfiles y detección. El overlay actual ya funciona con eso (sin panel de partida). Prueba: tracking fluido y frametime.
-2. Análisis y datos del juego en JS desde tosu. Vuelve el panel de resultados.
-3. Contador instalado en tosu, instalador nuevo (sin Python) y README.
+**Falta:** prueba real en Windows, merge a main y tag v0.2.0 para que GitHub Actions arme el instalador.
 
 ## Próximas versiones: mimic en Rust con Tauri
 

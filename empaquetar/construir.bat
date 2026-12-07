@@ -46,7 +46,7 @@ echo [3/4] Armando el zip portable ...
 if not exist "%OUT%" mkdir "%OUT%"
 if exist "%OUT%\portable" rmdir /s /q "%OUT%\portable"
 xcopy /e /i /q "dist\mimic" "%OUT%\portable\mimic" >nul
-echo Version portable: tus ajustes, imagenes y sesiones se guardan en esta carpeta.> "%OUT%\portable\mimic\portable.txt"
+echo Version portable: tus ajustes, imagenes y perfiles se guardan en esta carpeta.> "%OUT%\portable\mimic\portable.txt"
 powershell -NoProfile -Command "Compress-Archive -Force -Path '%OUT%\portable\mimic' -DestinationPath '%OUT%\mimic-portable.zip'"
 rmdir /s /q "%OUT%\portable"
 

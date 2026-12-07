@@ -29,7 +29,7 @@
     // nav
     'OTD o hawku, config': 'OTD or hawku, config', 'Imagen, fondo, borde': 'Image, background, border', 'Borde e imagen': 'Border and image',
     'Color, estela, imagen': 'Color, trail, image', 'Notas, panel, cuándo se ve': 'Notes, panel, when it shows', 'Disposición y escala': 'Layout and scale',
-    'Guardar y cargar estilos': 'Save and load styles', 'Cálido': 'Warm',
+    'Guardar y cargar estilos': 'Save and load styles', 'Medidas y escala': 'Size text and scale', 'Cálido': 'Warm',
     // estado
     'Cambios sin guardar': 'Unsaved changes', 'Guardado': 'Saved', 'Perfil guardado': 'Profile saved', 'Perfil cargado': 'Profile loaded', 'Perfil borrado': 'Profile deleted',
     'Escribe un nombre para el perfil': 'Type a name for the profile', 'URL copiada': 'URL copied', 'Buscando el driver…': 'Looking for the driver…',

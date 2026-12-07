@@ -67,7 +67,6 @@ pub fn run(st: Arc<State>, port: u16) {
     let status = MenuItem::new(app::driver_text(&st).0, false, None);
     let customize = MenuItem::new(tt("Personalizar…", "Customize…"), true, None);
     let copy = MenuItem::new(tt("Copiar URL para OBS", "Copy URL for OBS"), true, None);
-    let sessions = MenuItem::new(tt("Abrir carpeta de sesiones", "Open sessions folder"), true, None);
     let autostart = CheckMenuItem::new(tt("Iniciar con Windows", "Start with Windows"), true, app::autostart_enabled(), None);
     let quit = MenuItem::new(tt("Salir", "Quit"), true, None);
     let menu = Menu::new();
@@ -76,7 +75,6 @@ pub fn run(st: Arc<State>, port: u16) {
         &PredefinedMenuItem::separator(),
         &customize,
         &copy,
-        &sessions,
         &PredefinedMenuItem::separator(),
         &autostart,
         &quit,
@@ -104,8 +102,6 @@ pub fn run(st: Arc<State>, port: u16) {
                 app::copy_obs_url(port);
                 copy.set_text(tt("URL copiada: pegala en OBS › Fuente de navegador", "URL copied: paste it in OBS › Browser Source"));
                 copied_at = Some(Instant::now());
-            } else if ev.id == sessions.id() {
-                app::open_sessions();
             } else if ev.id == autostart.id() {
                 app::toggle_autostart();
                 autostart.set_checked(app::autostart_enabled());
@@ -132,7 +128,6 @@ pub fn run(st: Arc<State>, port: u16) {
                 last_lang = lang;
                 customize.set_text(tt("Personalizar…", "Customize…"));
                 copy.set_text(tt("Copiar URL para OBS", "Copy URL for OBS"));
-                sessions.set_text(tt("Abrir carpeta de sesiones", "Open sessions folder"));
                 autostart.set_text(tt("Iniciar con Windows", "Start with Windows"));
                 quit.set_text(tt("Salir", "Quit"));
             }

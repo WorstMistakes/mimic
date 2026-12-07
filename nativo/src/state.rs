@@ -243,8 +243,6 @@ impl State {
             "config": g.cfg.as_ref().map(|c| c.to_json(plugin_active)),
             "error": g.cfg_error,
             "style": g.settings.get("style").cloned().unwrap_or(json!({})),
-            "tosu": settings::str_of(&g.settings, "tosu"),
-            "tosuActivado": g.settings.get("tosuActivado").and_then(Value::as_bool).unwrap_or(true),
             "primary": primary_offset(),
         })
     }

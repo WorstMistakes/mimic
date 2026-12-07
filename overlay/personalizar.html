@@ -75,7 +75,6 @@
     Personalizar
   </div>
   <span id="driverInfo" class="pill">Driver</span>
-  <span id="tosuInfo" class="pill">tosu</span>
   <span id="estado" class="status"></span>
   <select id="idioma" title="Idioma" style="width:auto;min-height:36px;padding:6px 8px">
     <option value="auto">Auto</option><option value="es">Español</option><option value="en">English</option>
@@ -98,7 +97,6 @@
       <option value="columna">Juego 1280×720 · columna al lado (620 × 1060)</option>
       <option value="barra">Juego 1280×720 · barra abajo (1280 × 340)</option>
       <option value="custom">Tamaño personalizado</option>
-      <option value="libre">Acomodo libre · arrastras cada parte (1920 × 1080)</option>
     </select>
     <span id="libreOpts" style="display:none">
       Juego: <select id="libreGame"><option value="full">pantalla completa</option><option value="720">1280×720</option></select>
@@ -106,15 +104,10 @@
     <span id="customSize" style="display:none">
       <input type="number" id="cw" min="200" max="1920" style="width:90px"> × <input type="number" id="ch" min="150" max="1080" style="width:90px">
     </span>
-    <button id="verResultados" title="Muestra en la vista previa el resumen de tu última partida (o uno de ejemplo)">Vista previa de resultados</button>
     <label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="twitchView"> Ver como en Twitch</label>
   </div>
   <div class="bar" style="padding-top:10px;padding-bottom:10px">
     <span class="hint" style="font-size:13px;color:var(--txt)">Enviar a OBS:</span>
-    <select id="envio" title="Juntos: una sola fuente con todo. Separados: una fuente por parte, para ocultarlas o moverlas por separado en OBS.">
-      <option value="juntos">Juntos (1 fuente)</option>
-      <option value="separados">Separados (una fuente por parte)</option>
-    </select>
     <span id="urls" class="row"></span>
     <span id="tamano" class="hint"></span>
   </div>
@@ -248,8 +241,7 @@ const VISIBLES = [
   ['Tu tableta', ['imagenTableta', 'opacidadImagenTableta', 'ajusteImagen', 'fondoTableta', 'bordeTableta', 'grosorBordeTableta', 'radioEsquinas']],
   ['Área activa', ['bordeArea', 'grosorBordeArea', 'imagenArea', 'opacidadImagenArea']],
   ['Lápiz', ['colorLapiz', 'tamanoLapiz', 'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz']],
-  ['Partida (tosu)', ['tosuActivado', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'colorNotas', 'coloresNotas1', 'coloresNotas2', 'coloresNotas3', 'coloresNotas4', 'numerosNotas', 'opacidadNotas', 'panelEnVivo', 'imagenPanel']],
-  ['Diseño', ['escalaUI', 'disposicion']],
+  ['Diseño', ['escalaUI', 'mostrarTexto', 'mostrarDetalleTableta']],
 ];
 const ETIQUETAS = { opacidadImagenTableta: 'Opacidad de la imagen', bordeTableta: 'Color del borde', grosorBordeTableta: 'Grosor del borde',
   grosorBordeArea: 'Grosor del borde del área', opacidadImagenArea: 'Opacidad de la imagen del área', colorEstela: 'Color de la estela', estela: 'Largo de la estela',
@@ -293,7 +285,7 @@ function set(k, v, o = {}) { if (o.root) settings[k] = v; else style[k] = v; cha
 
 // ---------- Navegación por secciones (una a la vez, como en el diseño) y estilos rápidos
 const SUBTITULOS = { 'Driver': 'OTD o hawku, config', 'Tu tableta': 'Imagen, fondo, borde', 'Área activa': 'Borde e imagen', 'Lápiz': 'Color, estela, imagen',
-  'Partida (tosu)': 'Notas, panel, cuándo se ve', 'Diseño': 'Disposición y escala', 'Perfiles': 'Guardar y cargar estilos' };
+  'Diseño': 'Medidas y escala', 'Perfiles': 'Guardar y cargar estilos' };
 let seccion = localStorage.getItem('mimSeccion') || 'Lápiz';
 const PALETA = ['#FF5FA2', '#45E1D2', '#B98CFF', '#FFC857', '#6CC4FF', '#8BE36B', '#F4F1FA', '#1C1A26'];
 const TEMAS = [
@@ -454,10 +446,6 @@ async function loadState() {
     di.title = cfgInfo.driver === 'otd' ? `${cfgInfo.tabletName || ''} · ${cfgInfo.plugin ? 'plugin conectado' : 'sin plugin: posición por cursor'} · ${src}` : 'TabletDriver (hawku / Devocub)';
     di.className = 'pill ' + (cfgInfo.driver !== 'otd' || cfgInfo.plugin ? 'on' : '');
   } else { di.textContent = 'Driver no detectado'; di.className = 'pill off'; }
-  try {
-    const t = await (await fetch('/api/tosu')).json(), ti = document.getElementById('tosuInfo');
-    ti.textContent = t.conectado ? 'tosu conectado' : 'tosu no está abierto'; ti.className = 'pill ' + (t.conectado ? 'on' : 'off');
-  } catch (e) {}
   sizeHint();
 }
 setInterval(loadState, 3000);
@@ -470,6 +458,8 @@ const PRESETS = {
   barra:   { w: 1280, h: 340, game: [0, 0, 1280, 720], pos: [0, 730] },
 };
 const prefs = Object.assign({ preset: 'esquina', w: 640, h: 360, twitch: false, envio: 'juntos', libreGame: 'full' }, JSON.parse(localStorage.getItem('ttPreview') || '{}'));
+// Solo la tableta: una fuente, sin acomodo libre por partes
+prefs.envio = 'juntos'; if (prefs.preset === 'libre') prefs.preset = 'esquina';
 const LIBRE = () => prefs.preset === 'libre';
 const CAJAS_DEF = { tab: { x: 1250 / 1920, y: 690 / 1080, w: 400 / 1920, h: 370 / 1080 }, panel: { x: 1660 / 1920, y: 690 / 1080, w: 240 / 1920, h: 370 / 1080 },
   diana: { x: 1660 / 1920, y: 440 / 1080, w: 240 / 1920, h: 240 / 1080 } };
@@ -601,9 +591,7 @@ document.querySelectorAll('#editor .caja').forEach(d => {
   });
 });
 function syncPreset() {
-  const libre = style.colocacion === 'libre';
-  if (libre && prefs.preset !== 'libre') prefs.preset = 'libre';
-  if (!libre && prefs.preset === 'libre') prefs.preset = 'esquina';
+  if (prefs.preset === 'libre') prefs.preset = 'esquina';
   document.getElementById('preset').value = prefs.preset;
   document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
   localStorage.setItem('ttPreview', JSON.stringify(prefs));
@@ -615,14 +603,8 @@ document.getElementById('cw').value = prefs.w; document.getElementById('ch').val
 document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
 document.getElementById('preset').onchange = e => {
   prefs.preset = e.target.value; document.getElementById('customSize').style.display = prefs.preset === 'custom' ? '' : 'none';
-  style.colocacion = LIBRE() ? 'libre' : 'auto'; if (LIBRE() && !style.cajas) style.cajas = getCajas();
-  // Con el juego a pantalla completa en el stream conviene que aparezca solo al jugar; con overlay alrededor, siempre
-  style.mostrarCuando = currentSize().game[2] >= 1920 ? 'jugando' : 'siempre'; buildForm();
   savePrefs(); changed();
-  if (LIBRE() && !previewingResults) document.getElementById('verResultados').onclick();
 };
-document.getElementById('envio').value = prefs.envio;
-document.getElementById('envio').onchange = e => { prefs.envio = e.target.value; savePrefs(); };
 document.getElementById('libreGame').value = prefs.libreGame;
 document.getElementById('libreGame').onchange = e => { prefs.libreGame = e.target.value; style.mostrarCuando = prefs.libreGame === 'full' ? 'jugando' : 'siempre'; buildForm(); savePrefs(); changed(); };
 document.getElementById('twitchView').onchange = e => { prefs.twitch = e.target.checked; savePrefs(); };
@@ -640,23 +622,10 @@ function changed(initial) {
 
 document.getElementById('guardar').onclick = async () => {
   for (const k of OCULTAS) delete style[k];   // las fijas no se guardan: siempre usan el estilo de la app
-  const r = await api('/api/settings', { style, driverConfig: settings.driverConfig, driver: settings.driver || 'auto', tosuActivado: settings.tosuActivado ?? true });
+  const r = await api('/api/settings', { style, driverConfig: settings.driverConfig, driver: settings.driver || 'auto' });
   if (r.ok) { saved = JSON.stringify(settings); estado('Guardado'); setTimeout(loadState, 1200); }
 };
-let previewingResults = false;
-document.getElementById('verResultados').onclick = async () => {
-  previewingResults = !previewingResults;
-  const btn = document.getElementById('verResultados');
-  let session = { type: 'session', show: false };
-  if (previewingResults) {
-    const d = await (await fetch('/api/ultima-sesion')).json();
-    session = { type: 'session', show: true, summary: d.summary };
-    estado(d.ejemplo ? 'Vista previa con datos de ejemplo (todavía no hay partidas guardadas)' : 'Vista previa de tu última partida');
-  }
-  btn.textContent = previewingResults ? 'Volver a la vista normal' : 'Vista previa de resultados';
-  document.getElementById('vista').contentWindow.postMessage({ type: 'previewSession', session }, location.origin);
-  setTimeout(sizeHint, 50);
-};
+const previewingResults = false;
 document.getElementById('restaurar').onclick = () => {
   if (!confirm(I18N.tr('¿Volver todo el estilo a los valores por defecto? Puedes deshacerlo antes de guardar.'))) return;
   settings.style = style = { ...DEFAULTS }; buildForm(); changed();
@@ -684,7 +653,7 @@ document.getElementById('vista').onload = () => changed(true);
 document.getElementById('idioma').onchange = async e => {
   const v = e.target.value, base = JSON.parse(saved);
   base.style = Object.assign({}, base.style, { idioma: v });
-  const r = await api('/api/settings', { style: base.style, driverConfig: base.driverConfig, driver: base.driver || 'auto', tosuActivado: base.tosuActivado ?? true });
+  const r = await api('/api/settings', { style: base.style, driverConfig: base.driverConfig, driver: base.driver || 'auto' });
   if (!r.ok) return;
   style.idioma = v;
   if (JSON.stringify(settings) !== JSON.stringify(Object.assign(base, { style: base.style }))) sessionStorage.setItem('mimicPendiente', JSON.stringify(settings));

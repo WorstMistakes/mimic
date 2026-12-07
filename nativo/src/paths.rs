@@ -1,7 +1,7 @@
 //! Dónde están las cosas (igual que paths.py).
 //!
 //! RES  = archivos de la app (overlay/, datos/, ejemplo/). Solo lectura.
-//! DATA = tus cosas (settings.json, imagenes/, perfiles/, sesiones/).
+//! DATA = tus cosas (settings.json, imagenes/, perfiles/).
 //! - App instalada: DATA = %APPDATA%\mimic, así las actualizaciones no tocan tus datos.
 //! - Portable: si junto a mimic.exe hay un "portable.txt", DATA = la carpeta del exe.
 //! - Desarrollo: con --res <carpeta> se usan los archivos del repo.

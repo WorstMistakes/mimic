@@ -6,7 +6,7 @@ use std::fs;
 use crate::paths;
 
 pub fn defaults() -> Value {
-    json!({"tosu": "127.0.0.1:24050", "tosuActivado": true, "driverConfig": "", "driver": "auto",
+    json!({"driverConfig": "", "driver": "auto",
            "otdSettings": "", "port": 7373, "udpPort": 7374, "fps": 120, "style": {}})
 }
 

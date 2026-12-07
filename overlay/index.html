@@ -5,7 +5,6 @@
 <title>mimic</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <script src="i18n.js"></script>
-<script src="juego.js"></script>
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; }
   canvas { display: block; }
@@ -17,20 +16,23 @@
 <canvas id="c"></canvas>
 <div id="aviso"></div>
 <script>
-// Parámetros de URL opcionales: ?texto=0 (sin medidas)
+// mimic: tu tableta a escala real, tu área activa y el lápiz en tiempo real.
+// Los datos llegan de mimic.exe por /events (config y lápiz). Parámetros opcionales: ?texto=0 (sin medidas)
 const params = new URLSearchParams(location.search);
+// Servido por mimic.exe, o desde otra página/puerto (por ejemplo, un contador de tosu): ?mimic=http://127.0.0.1:7373
+const MIMIC = params.get('mimic') || (location.port === '7373' ? '' : 'http://127.0.0.1:7373');
 const canvas = document.getElementById('c');
-let ctx = canvas.getContext('2d');   // let: las capas animadas lo cambian un momento
+const ctx = canvas.getContext('2d');
 const aviso = document.getElementById('aviso');
 
-let cfg = null, style = {}, pen = null, trail = [], session = null;
+let cfg = null, style = {}, pen = null, trail = [];
 const images = {};
 
 // Imágenes. Los GIF (y WebP animados) se animan: se decodifican cuadro a cuadro con ImageDecoder
 // (el navegador de OBS lo soporta) y se dibujan en un lienzo propio; si no se puede, queda la imagen quieta.
 function img(src) {
   if (!src) return null;
-  const url = src.startsWith('http') || src.startsWith('/tosu/') ? src : MimicGame.MIMIC + '/' + src.replace(/^\/+/, '');
+  const url = src.startsWith('http') ? src : MIMIC + '/' + src.replace(/^\/+/, '');
   if (!images[src]) {
     const ext = url.split('?')[0].split('.').pop().toLowerCase();
     if ((ext === 'gif' || ext === 'webp') && 'ImageDecoder' in window) images[src] = new AnimImage(url);
@@ -71,18 +73,10 @@ class AnimImage {
     return this.canvas;
   }
 }
-// ?parte=tableta o ?parte=resultados: dibuja solo esa parte (para mandarlas a OBS como fuentes separadas)
-const PARTE = params.get('parte');
-// Acomodo libre: cajas en fracciones del lienzo (la fuente cubre toda la escena, 1920x1080)
-const CAJAS_DEF = { tab: { x: 1250 / 1920, y: 690 / 1080, w: 400 / 1920, h: 370 / 1080 }, panel: { x: 1660 / 1920, y: 690 / 1080, w: 240 / 1920, h: 370 / 1080 },
-  diana: { x: 1660 / 1920, y: 440 / 1080, w: 240 / 1920, h: 240 / 1080 } };
-// La diana de precisión va en su propia caja con acomodo libre o cuando se mandan las partes por separado
-const dianaAparte = () => S('colocacion', 'auto') === 'libre' || !!PARTE;
-// Opciones que se pueden cambiar en Personalizar. Todo lo demás es fijo (el estilo propio de la app):
-// aunque haya un valor viejo guardado, se usa el valor de diseño.
+// Opciones que se pueden cambiar en Personalizar. Todo lo demás es fijo (el estilo propio de la app).
 const EDITABLES = new Set(['driver', 'driverConfig', 'imagenTableta', 'opacidadImagenTableta', 'ajusteImagen', 'fondoTableta', 'bordeTableta',
   'grosorBordeTableta', 'radioEsquinas', 'bordeArea', 'grosorBordeArea', 'imagenArea', 'opacidadImagenArea', 'colorLapiz', 'tamanoLapiz',
-  'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz', 'idioma', 'mostrarCuando', 'mostrarNotas', 'estiloNotas', 'colorNotas', 'coloresNotas1', 'coloresNotas2', 'coloresNotas3', 'coloresNotas4', 'numerosNotas', 'opacidadNotas', 'panelEnVivo', 'imagenPanel', 'escalaUI', 'disposicion', 'colocacion', 'cajas']);
+  'colorEstela', 'estela', 'imagenLapiz', 'escalaImagenLapiz', 'idioma', 'escalaUI', 'mostrarTexto', 'mostrarDetalleTableta']);
 const S = (k, d) => {
   if (k === 'colorArea') return hexA(S('bordeArea', '#ff5fa2'), 0.18);   // relleno = color del área, suave
   if (!EDITABLES.has(k)) return d;
@@ -94,137 +88,30 @@ function hexA(c, a) {
   const r = String(c).match(/rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/);
   return r ? `rgba(${r[1]},${r[2]},${r[3]},${a})` : `rgba(255,102,170,${a})`;
 }
-// ---------- Diseño adaptable
-// El overlay ocupa exactamente el tamaño de la Fuente de navegador en OBS (ancho x alto de sus propiedades).
-// No hay que achicarlo en OBS: se cambia el tamaño en Propiedades y el diseño se reacomoda solo,
-// con tamaños de letra mínimos pensados para que se lean en el reproductor de Twitch (1340x754).
-let LAY = { k: 4, u: 1 };
 const EUI = () => S('escalaUI', 1);
-const UI = () => LAY.u * EUI();
 const fontFamily = () => String(S('fuente', 'Inter, Segoe UI, sans-serif')).replace(/^\s*(bold\s+)?\d+(\.\d+)?px\s*/i, '') || 'Inter, Segoe UI, sans-serif';
 const font = (px, weight = '') => `${weight} ${Math.round(px)}px ${fontFamily()}`.trim();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const showText = () => params.get('texto') !== '0' && S('mostrarTexto', true);
 
+// ---------- Diseño: la tableta ocupa toda la fuente de OBS, con la medida del área debajo
+let LAY = { k: 4 };
 function computeLayout() {
-  const VW = canvas.width, VH = canvas.height, e = EUI();
+  const VW = canvas.width, VH = canvas.height;
   const pad = clamp(Math.min(VW, VH) * 0.03, 6, 16);
-  const infoH = showText() ? clamp(VH * 0.095, 26, 50) * e : 0;
-  let region, panel = null, dir = null;
-  const A = cfg.full.w / cfg.full.h;
-  const libre = S('colocacion', 'auto') === 'libre';
-  const box = b => ({ x: b.x * VW, y: b.y * VH, w: b.w * VW, h: b.h * VH });
-  if (PARTE === 'resultados' && !libre) {
-    region = null; panel = { x: pad, y: pad, w: VW - 2 * pad, h: VH - 2 * pad };
-  } else if (libre) {
-    const c = S('cajas', CAJAS_DEF), t = box(c.tab || CAJAS_DEF.tab);
-    region = { x: t.x, y: t.y, w: t.w, h: Math.max(20, t.h - infoH) };
-    panel = box(c.panel || CAJAS_DEF.panel);
-  } else if (panelData() && PARTE !== 'tableta') {
-    dir = S('disposicion', 'auto');
-    if (dir === 'auto') dir = VW / VH >= 1.3 ? 'horizontal' : 'vertical';
-    if (dir === 'horizontal') {
-      // La tableta usa todo el alto que pueda (hasta ~62% del ancho); el panel toma el resto
-      const maxW = VW - 3 * pad - clamp(VW * 0.3, 180, 640);
-      const tw = Math.min(maxW, (VH - 2 * pad - infoH) * A, VW * 0.62);
-      region = { x: pad, y: pad, w: tw, h: VH - 2 * pad - infoH };
-      panel = { x: pad * 2 + tw, y: pad, w: VW - 3 * pad - tw, h: VH - 2 * pad };
-    } else {
-      // La tableta usa todo el ancho que pueda (hasta ~62% del alto); el panel toma el resto
-      const th = Math.min(VH - 3 * pad - infoH - clamp(VH * 0.28, 130, 400), (VW - 2 * pad) / A, VH * 0.62);
-      region = { x: pad, y: pad, w: VW - 2 * pad, h: th };
-      const py = pad + th + infoH + pad;
-      panel = { x: pad, y: py, w: VW - 2 * pad, h: VH - py - pad };
-    }
-  } else {
-    region = { x: pad, y: pad, w: VW - 2 * pad, h: VH - 2 * pad - infoH };
-  }
-  // Caja de la diana (siempre cuadrada)
-  let diana = null;
-  if (libre) { const d = box(S('cajas', CAJAS_DEF).diana || CAJAS_DEF.diana), z = Math.min(d.w, d.h); diana = { x: d.x + (d.w - z) / 2, y: d.y + (d.h - z) / 2, size: z }; }
-  else if (PARTE === 'diana') { const z = Math.min(VW, VH) - 2 * pad; diana = { x: (VW - z) / 2, y: (VH - z) / 2, size: z }; }
-  if (PARTE === 'diana') region = null;
-  if (!region) { LAY = { VW, VH, pad, k: 1, u: clamp(Math.min(VW, VH) / 400, 0.75, 2.2), tab: null, info: null, panel, dir, diana }; return LAY; }
-  // La tableta se desliza a su nuevo lugar (por ejemplo cuando aparece el panel) en vez de saltar
-  const now = performance.now(), dt = Math.min(0.1, (now - (ANIM.lt || now)) / 1000); ANIM.lt = now;
-  // Mientras entra o está oculto se ubica directo; el deslizamiento es solo para cambios con el overlay ya visible
-  if (!animOn() || !ANIM.region || ANIM.cw !== VW || ANIM.ch !== VH || ANIM.vis === false || now - ANIM.vt < 700) ANIM.region = { ...region };
-  else { const f = 1 - Math.exp(-dt * 9); for (const q of ['x', 'y', 'w', 'h']) ANIM.region[q] += (region[q] - ANIM.region[q]) * f; }
-  ANIM.cw = VW; ANIM.ch = VH; region = { ...ANIM.region };
+  const infoH = showText() ? clamp(VH * 0.095, 26, 50) * EUI() : 0;
+  const region = { x: pad, y: pad, w: VW - 2 * pad, h: VH - 2 * pad - infoH };
   const k = Math.max(0.1, Math.min(region.w / cfg.full.w, region.h / cfg.full.h));
   const W = cfg.full.w * k, H = cfg.full.h * k;
   const tab = { x: region.x + (region.w - W) / 2, y: region.y + (region.h - H) / 2, w: W, h: H };
-  const info = { x: libre ? region.x : tab.x, y: tab.y + H, w: libre ? region.w : Math.max(W, 160), h: infoH, maxX: libre ? region.x + region.w : VW };
-  // Escala de marcas (miss, líneas, diana) según el tamaño de la tableta dibujada, con mínimo legible
-  const u = clamp(Math.min(W, H * 1.6) / 600, 0.75, 2.2);
-  LAY = { VW, VH, pad, k, u, tab, info, panel, dir, diana };
+  LAY = { VW, VH, k, tab, info: { x: tab.x, y: tab.y + H, w: Math.max(W, 160), h: infoH } };
   return LAY;
 }
-
-// Cuándo se ve el overlay. "jugando": aparece al empezar un mapa, sigue en el resumen y se va al volver al menú.
-// "siempre": queda fijo (para quien usa un overlay alrededor del juego en OBS). Sin tosu se ve siempre.
-function updateVisibility() {
-  const live = session && session.tosu && params.get('prueba') !== 'resultados';
-  const onlyPlaying = S('mostrarCuando', 'jugando') !== 'siempre' && live;
-  const visible = !onlyPlaying || !!(session && session.jugando) || showResults();
-  if (visible !== ANIM.vis) { ANIM.vis = visible; ANIM.vt = performance.now(); }
-}
-
-// ---------- Animaciones: entrada suave por partes (tableta, después el panel, después la diana),
-// salida rápida, y la tableta se desliza a su nuevo lugar cuando aparece el panel
-const ANIM = { vis: null, vt: 0, panel: false, pt: 0, region: null, lt: 0, cw: 0, ch: 0 };
-const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
-const easeIn = t => Math.pow(clamp(t, 0, 1), 2);
-const animOn = () => S('animaciones', true);
-function visK(delay = 0) {
-  if (!animOn()) return ANIM.vis === false ? 0 : 1;
-  const t = performance.now() - ANIM.vt;
-  return ANIM.vis ? easeOut((t - delay) / 650) : 1 - easeIn(t / 320);
-}
-// Números que suben/bajan suave hasta su nuevo valor en vez de saltar
-const TW = {}; let twLast = performance.now();
-function tween(key, target) {
-  if (!animOn() || !isFinite(target)) return target;
-  const now = performance.now(), cur = TW[key];
-  if (cur === undefined || Math.abs(target - cur.v) > 1e6) { TW[key] = { v: target, t: now }; return target; }
-  const dt = Math.min(0.1, (now - cur.t) / 1000); cur.t = now;
-  cur.v += (target - cur.v) * (1 - Math.exp(-dt * 16));
-  if (Math.abs(target - cur.v) < 0.005) cur.v = target;
-  return cur.v;
-}
-
-// Cada parte que aparece (panel, diana) hace su propia entrada
-const APPEAR = {};
-function appearK(key, on) {
-  const a = APPEAR[key] || (APPEAR[key] = { on: null, t: 0 });
-  if (on !== a.on) { a.on = on; a.t = performance.now(); }
-  if (!on) return 0;
-  return animOn() ? easeOut((performance.now() - a.t) / 550) : 1;
-}
-// Dibuja una parte en una capa aparte para poder darle transparencia y desplazamiento juntos
-const layerCanvas = document.createElement('canvas');
-function layer(k, dy, fn) {
-  if (k <= 0.002) return;
-  if (k >= 0.999 && Math.abs(dy) < 0.5) return fn();
-  if (layerCanvas.width !== canvas.width || layerCanvas.height !== canvas.height) { layerCanvas.width = canvas.width; layerCanvas.height = canvas.height; }
-  const main = ctx, lc = layerCanvas.getContext('2d');
-  lc.clearRect(0, 0, layerCanvas.width, layerCanvas.height);
-  ctx = lc;
-  try { fn(); } finally { ctx = main; }
-  main.save(); main.globalAlpha = k; main.drawImage(layerCanvas, 0, dy); main.restore();
-}
-
 function resize() {
   const w = Math.max(100, window.innerWidth), h = Math.max(80, window.innerHeight);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
 window.addEventListener('resize', resize);
-const showResults = () => !!(session && session.show && session.summary && S('mostrarResultados', true));
-const showAim = () => showResults() && session.summary.aim && S('mostrarPrecision', true);
-// Panel en vivo: mientras juegas se actualiza cada segundo con miss, 300/100/50, precisión y zona usada
-const showLive = () => !showResults() && !!(session && session.jugando && session.live && S('panelEnVivo', true));
-const panelData = () => showResults() ? session.summary : showLive() ? session.live : null;
-const dianaData = () => { const d = panelData(); return d && d.aim && S('mostrarPrecision', true) ? d.aim : null; };
-const showText = () => params.get('texto') !== '0' && S('mostrarTexto', true);
 
 // Dibuja una imagen en un rectángulo: 'cubrir' recorta, 'contener' deja bordes, 'estirar' deforma
 function drawFit(i, x, y, w, h, fit) {
@@ -233,14 +120,13 @@ function drawFit(i, x, y, w, h, fit) {
   const dw = i.naturalWidth * r, dh = i.naturalHeight * r;
   ctx.drawImage(i, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
-
 function roundRect(x, y, w, h, r) {
   ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
   ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-// Límite de cuadros: el overlay no necesita más de 60 por segundo (el stream es de 60), y la vista previa de
-// Personalizar baja a 10 cuando esa ventana no está en primer plano (por ejemplo, mientras juegas).
+// Límite de cuadros: 60 por segundo (el stream es de 60); la vista previa de Personalizar baja a 10
+// cuando esa ventana no está en primer plano (por ejemplo, mientras juegas).
 let lastDraw = -1e9;
 function frameMs() {
   if (window.top !== window) {
@@ -252,58 +138,29 @@ function draw(t) {
   requestAnimationFrame(draw);
   if (t - lastDraw < frameMs() - 1) return;
   lastDraw = t;
+  resize();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!cfg) return;
-  updateVisibility();
-  resize();
   const L = computeLayout();
-  const panelOn = !!panelData() && PARTE !== 'tableta' && L.panel;
-  const u = UI(), kP = Math.min(visK(PARTE ? 0 : 130), appearK('panel', !!panelOn));
-  const drawPanel = () => { if (panelOn) layer(kP, (1 - kP) * 22 * u, () => drawResultsPanel(L.panel)); };
-  const dd = dianaData();
-  const kD = appearK('diana', !!(dd && L.diana));
-  const drawDiana = () => { if (dd && L.diana) { const kd = Math.min(visK(PARTE ? 0 : 230), kD); layer(kd, (1 - kd) * 18 * u, () => drawDartboard(dd, 0, 0, 0, L.diana)); } };
-  if (PARTE === 'diana') return drawDiana();
-  if (!L.tab || PARTE === 'resultados') return drawPanel();
-  const kT = visK(0);
-  layer(kT, (1 - kT) * 18 * u, () => drawTablet(L));
-  drawPanel();
-  if (dianaAparte() && !PARTE) drawDiana();
+  drawTablet(L);
+  if (showText()) drawInfoLine(L.info);
 }
 
 function drawTablet(L) {
-  // La tableta se dibuja en coordenadas locales (0,0 = su esquina); m = 0
-  const m = 0, k = L.k;
-  const tx = mm => m + mm * k;
-  const W = L.tab.w, H = L.tab.h;
+  const k = L.k, tx = mm => mm * k, W = L.tab.w, H = L.tab.h;
   ctx.save(); ctx.translate(L.tab.x, L.tab.y);
 
   // Tableta (tamaño físico real)
   ctx.save();
-  roundRect(m, m, W, H, Math.min(W, H) * S('radioEsquinas', 4) / 100);
+  roundRect(0, 0, W, H, Math.min(W, H) * S('radioEsquinas', 4) / 100);
   ctx.fillStyle = S('fondoTableta', '#1c1a26'); ctx.fill();
   const ti = img(S('imagenTableta', ''));
-  if (ti) { ctx.save(); ctx.clip(); ctx.globalAlpha = S('opacidadImagenTableta', 1); drawFit(ti, m, m, W, H, S('ajusteImagen', 'cubrir')); ctx.restore(); }
+  if (ti) { ctx.save(); ctx.clip(); ctx.globalAlpha = S('opacidadImagenTableta', 1); drawFit(ti, 0, 0, W, H, S('ajusteImagen', 'cubrir')); ctx.restore(); }
   ctx.lineWidth = S('grosorBordeTableta', 2); ctx.strokeStyle = S('bordeTableta', '#4a4560'); if (ctx.lineWidth > 0) ctx.stroke();
   ctx.restore();
 
-  // En resultados se puede hacer zoom a la zona donde jugaste, para que se vea bien aunque el overlay sea chico
-  const a = cfg.area;
-  const zoomed = showResults() && S('zoomResultados', true);
-  ZOOM = 1; VIEW = { vx: 0, vy: 0, z: 1 };
-  if (zoomed) {
-    const v = resultsView(session.summary), z = Math.min(W / (v.w * k), H / (v.h * k));
-    const vx = v.x + v.w / 2 - W / (2 * z * k), vy = v.y + v.h / 2 - H / (2 * z * k);
-    ctx.save();
-    roundRect(m, m, W, H, Math.min(W, H) * S('radioEsquinas', 4) / 100); ctx.clip();
-    ctx.translate(m, m); ctx.scale(z, z); ctx.translate(-vx * k, -vy * k); ctx.translate(-m, -m);
-    ZOOM = z; VIEW = { vx, vy, z };
-    // Fondo de la tableta ampliado (con su imagen) dentro del marco
-    ctx.fillStyle = S('fondoTableta', '#1c1a26'); ctx.fillRect(m, m, W, H);
-    if (ti) { ctx.save(); ctx.globalAlpha = S('opacidadImagenTableta', 1); drawFit(ti, m, m, W, H, S('ajusteImagen', 'cubrir')); ctx.restore(); }
-  }
-
   // Área activa (rotada si hace falta)
+  const a = cfg.area;
   ctx.save();
   ctx.translate(tx(a.cx), tx(a.cy));
   ctx.rotate(-a.rot * Math.PI / 180);
@@ -311,14 +168,11 @@ function drawTablet(L) {
   ctx.fillStyle = S('colorArea', 'rgba(255,102,170,.18)'); ctx.fillRect(-aw / 2, -ah / 2, aw, ah);
   const ai = img(S('imagenArea', ''));
   if (ai) { ctx.save(); ctx.beginPath(); ctx.rect(-aw / 2, -ah / 2, aw, ah); ctx.clip(); ctx.globalAlpha = S('opacidadImagenArea', 1); drawFit(ai, -aw / 2, -ah / 2, aw, ah, S('ajusteImagen', 'cubrir')); ctx.restore(); }
-  ctx.lineWidth = S('grosorBordeArea', 2) / ZOOM; ctx.strokeStyle = S('bordeArea', '#ff5fa2'); if (ctx.lineWidth > 0) ctx.strokeRect(-aw / 2, -ah / 2, aw, ah);
+  ctx.lineWidth = S('grosorBordeArea', 2); ctx.strokeStyle = S('bordeArea', '#ff5fa2'); if (ctx.lineWidth > 0) ctx.strokeRect(-aw / 2, -ah / 2, aw, ah);
   ctx.restore();
 
-  if (showResults()) drawResults(tx, k);
-  else if (session && session.jugando && S('mostrarNotas', true)) drawNotes(tx, k);
-
   // Estela y lápiz
-  if (pen && pen.range !== false && !(showResults() && S('ocultarLapizEnResultados', true))) {
+  if (pen && pen.range !== false) {
     const n = trail.length;
     for (let i = 1; i < n; i++) {
       ctx.strokeStyle = S('colorEstela', '#45e1d2'); ctx.globalAlpha = i / n * 0.6;
@@ -342,368 +196,7 @@ function drawTablet(L) {
       else { ctx.fillStyle = col; ctx.fill(); }
     }
   }
-  if (zoomed) {
-    ctx.restore();
-    // Marco de la tableta encima y un aviso de que está ampliado
-    ctx.save(); roundRect(m, m, W, H, Math.min(W, H) * S('radioEsquinas', 4) / 100);
-    ctx.lineWidth = S('grosorBordeTableta', 2); ctx.strokeStyle = S('bordeTableta', '#4a4560'); if (ctx.lineWidth > 0) ctx.stroke();
-    ctx.font = font(11 * UI()); ctx.textBaseline = 'top'; ctx.fillStyle = '#ffffff99';
-    ctx.restore();
-  }
-  if (showAim() && !dianaAparte()) drawDartboard(session.summary.aim, m, W, H);
-
   ctx.restore();
-  if (showText()) drawInfoLine(L.info);
-}
-
-// ---------- Notas del mapa en vivo sobre la tableta (dónde tienes que ir con el lápiz)
-let NOTES = null, CLOCK = null;
-const songNow = () => CLOCK.paused ? CLOCK.ms : CLOCK.ms + (Date.now() - CLOCK.at) * CLOCK.rate;
-function pointAlong(path, f) {
-  let total = 0; const seg = [];
-  for (let i = 1; i < path.length; i++) { const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); seg.push(d); total += d; }
-  let want = clamp(f, 0, 1) * total;
-  for (let i = 0; i < seg.length; i++) {
-    if (want <= seg[i] || i === seg.length - 1) { const q = seg[i] ? want / seg[i] : 0, a = path[i], b = path[i + 1];
-      return [a[0] + (b[0] - a[0]) * clamp(q, 0, 1), a[1] + (b[1] - a[1]) * clamp(q, 0, 1)]; }
-    want -= seg[i];
-  }
-  return path[path.length - 1];
-}
-// ---------- Skin de osu!: hitcircle, approach circle, números, bola del slider y colores de combo de tu skin
-let SKIN = null, skinName = null;
-// La skin la lee juego.js desde tosu (skin.ini y qué imágenes tiene)
-function loadSkin(d) {
-  const name = d ? d.skin : null;
-  if (name === skinName) return; skinName = name; SKIN = null; TINT.clear();
-  if (!d) return;
-  const files = {};
-  for (const [n, f] of Object.entries(d.files)) { const i = new Image(); i.src = f.url + (f.url.includes('?') ? '&' : '?') + 's=' + encodeURIComponent(name); files[n] = { img: i, hd: f.hd }; }
-  SKIN = { ...d, files };
-}
-const skinImg = n => { const f = SKIN && SKIN.files[n]; return f && f.img.complete && f.img.naturalWidth ? f : null; };
-// Imagen teñida con el color del combo (como hace osu! con el hitcircle y el approach circle)
-const TINT = new Map();
-function tinted(f, rgb) {
-  const key = f.img.src + rgb.join(',');
-  let c = TINT.get(key);
-  if (!c) {
-    c = document.createElement('canvas'); c.width = f.img.naturalWidth; c.height = f.img.naturalHeight;
-    const g = c.getContext('2d'); g.drawImage(f.img, 0, 0);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${rgb.join(',')})`; g.fillRect(0, 0, c.width, c.height);
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(f.img, 0, 0);
-    TINT.set(key, c);
-  }
-  return c;
-}
-// Dibuja una imagen de la skin centrada; "r" es el radio del círculo en píxeles del overlay (la imagen de 128 px = 2r)
-// Reducir una imagen grande (256 px) a un círculo de ~20 px de una sola vez la deja borrosa y con bordes feos:
-// se achica por pasos a la mitad con suavizado alto y se guarda el resultado para ese tamaño
-const SCALED = new Map();
-function scaledImage(src, w, h) {
-  const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
-  const key = (src.src || src.dataset.k || (src.dataset.k = Math.random().toString(36))) + '|' + W + 'x' + H;
-  let c = SCALED.get(key);
-  if (c) return c;
-  let cur = src, cw = src.naturalWidth || src.width, chh = src.naturalHeight || src.height;
-  while (cw / 2 >= W && chh / 2 >= H) {
-    const t = document.createElement('canvas'); t.width = Math.round(cw / 2); t.height = Math.round(chh / 2);
-    const g = t.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, t.width, t.height);
-    cur = t; cw = t.width; chh = t.height;
-  }
-  c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cur, 0, 0, W, H);
-  if (SCALED.size > 400) SCALED.clear();
-  SCALED.set(key, c);
-  return c;
-}
-function skinDraw(f, src, x, y, r, scale = 1) {
-  const s = r / 64 / (f.hd ? 2 : 1) * scale, w = f.img.naturalWidth * s, h = f.img.naturalHeight * s;
-  // El approach circle cambia de tamaño en cada cuadro: se usa la versión del tamaño final y se estira poco
-  const base = scale > 1 ? scaledImage(src || f.img, w / scale * 2, h / scale * 2) : scaledImage(src || f.img, w, h);
-  ctx.drawImage(base, x - w / 2, y - h / 2, w, h);
-}
-function skinNumber(n, x, y, r) {
-  const digits = String(n).split('').map(dg => skinImg(`${SKIN.prefix}-${dg}`));
-  if (digits.some(dd => !dd)) return false;
-  const s = r / 64 * 0.8, ov = (SKIN.overlap || 0) * s;
-  const ws = digits.map(dd => dd.img.naturalWidth * s / (dd.hd ? 2 : 1));
-  let total = ws.reduce((a, b) => a + b, 0) - ov * (digits.length - 1), cx = x - total / 2;
-  digits.forEach((dd, i) => { const h = dd.img.naturalHeight * s / (dd.hd ? 2 : 1); ctx.drawImage(dd.img, cx, y - h / 2, ws[i], h); cx += ws[i] - ov; });
-  return true;
-}
-
-// '#rrggbb' o 'rgba(r,g,b,a)' -> [r, g, b]
-function rgbOf(c) {
-  c = String(c || '').trim();
-  let m = c.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
-  if (m) return [1, 2, 3].map(i => parseInt(m[i], 16));
-  m = c.match(/rgba?\(\s*(\d+)[ ,]+(\d+)[ ,]+(\d+)/i);
-  return m ? [+m[1], +m[2], +m[3]] : [255, 255, 255];
-}
-function drawNotes(tx, k) {
-  const N = NOTES; if (!N || !N.notes || !CLOCK) return;
-  const now = songNow(), pre = N.preempt, fade = Math.max(1, N.fade), r = N.radiusMm * k, list = N.notes;
-  const col = S('colorNotas', '#45e1d2'), out = 160;
-  // Primera nota que todavía puede verse (búsqueda binaria por tiempo; los sliders largos se cubren con margen)
-  let lo = 0, hi = list.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].t < now - 6000) lo = mid + 1; else hi = mid; }
-  const vis = [];
-  for (let i = lo; i < list.length && list[i].t - pre <= now; i++) {
-    const n = list[i], end = n.e ?? n.t;
-    if (now <= end + out) vis.push(n);
-  }
-  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const lw = Math.max(1.2, r * 0.13);
-  // Estilo: 'colores' = círculos nítidos con los colores de combo y números de tu skin (por defecto),
-  // 'skin' = las imágenes de tu skin, 'simple' = un solo color
-  const estilo = S('estiloNotas', 'colores');
-  const useSkin = estilo === 'skin' && skinImg('hitcircle');
-  const DEF_COLORS = [[255, 192, 0], [0, 202, 0], [18, 124, 255], [242, 24, 57]];
-  // 'propios': tus colores de combo (Personalizar); si no, los de tu skin
-  const MINE = estilo === 'propios' ? [1, 2, 3, 4].map(i => rgbOf(S('coloresNotas' + i, ['#ff5fa2', '#45e1d2', '#b98cff', '#ffc857'][i - 1]))) : null;
-  const comboRGB = n => { const cs = MINE || (SKIN && SKIN.colors) || DEF_COLORS; return cs[(n.ci || 0) % cs.length]; };
-  const useColors = estilo === 'colores' || estilo === 'propios';
-  // Las más nuevas abajo, como en osu!
-  for (let i = vis.length - 1; i >= 0; i--) {
-    const n = vis[i], end = n.e ?? n.t;
-    const aIn = clamp((now - (n.t - pre)) / fade, 0, 1), aOut = now > end ? 1 - (now - end) / out : 1;
-    const al = clamp(Math.min(aIn, aOut), 0, 1) * S('opacidadNotas', 0.9);
-    if (al <= 0) continue;
-    ctx.globalAlpha = al;
-    const [px, py] = [tx(n.p[0]), tx(n.p[1])];
-    if (n.k === 'sp') {
-      const prog = clamp((now - n.t) / Math.max(1, end - n.t), 0, 1), R = r * 3.2 * (1 - prog * 0.85);
-      ctx.strokeStyle = col; ctx.lineWidth = lw * 1.5; ctx.beginPath(); ctx.arc(px, py, Math.max(2, R), 0, Math.PI * 2); ctx.stroke();
-      continue;
-    }
-    if (n.k === 's' && n.path && n.path.length > 1) {
-      ctx.beginPath(); n.path.forEach(([x, y], j) => j ? ctx.lineTo(tx(x), tx(y)) : ctx.moveTo(tx(x), tx(y)));
-      const fromSkin = (useSkin || estilo === 'colores') && SKIN;
-      const border = fromSkin && SKIN.sliderBorder ? `rgb(${SKIN.sliderBorder.join(',')})` : 'rgba(255,255,255,0.85)';
-      const track = (useSkin || useColors) ? `rgb(${((fromSkin && SKIN.sliderTrack) || comboRGB(n).map(c => c * 0.35)).map(Math.round).join(',')})` : null;
-      ctx.strokeStyle = border; ctx.lineWidth = r * 2; ctx.stroke();
-      ctx.strokeStyle = 'rgba(16,16,22,0.88)'; ctx.lineWidth = r * 2 - lw * 2; ctx.stroke();
-      if (track) { ctx.globalAlpha = al * 0.85; ctx.strokeStyle = track; ctx.stroke(); }
-      else { ctx.globalAlpha = al * 0.35; ctx.strokeStyle = col; ctx.stroke(); }
-      ctx.globalAlpha = al;
-      if (now >= n.t) {   // bola del slider
-        const p = (now - n.t) / Math.max(1, end - n.t) * (n.s || 1), leg = Math.floor(p);
-        let f = p - leg; if (leg % 2 === 1) f = 1 - f;
-        const [bx, by] = pointAlong(n.path, now >= end ? ((n.s || 1) % 2 ? 1 : 0) : f);
-        const ball = useSkin && (skinImg('sliderb0') || skinImg('sliderb'));
-        if (useColors) { ctx.fillStyle = `rgb(${comboRGB(n).join(',')})`; ctx.beginPath(); ctx.arc(tx(bx), tx(by), r * 0.8, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.stroke(); continue; }
-        if (ball) { skinDraw(ball, null, tx(bx), tx(by), r); const fc = skinImg('sliderfollowcircle'); if (fc) skinDraw(fc, null, tx(bx), tx(by), r); continue; }
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(tx(bx), tx(by), r * 0.8, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.stroke();
-        continue;
-      }
-    }
-    // Círculo (o cabeza del slider)
-    const fadeOutHit = now > n.t ? 1 - clamp((now - n.t) / out, 0, 1) : 1;
-    if (useSkin) {
-      const rgb = comboRGB(n), hc = skinImg('hitcircle'), ho = skinImg('hitcircleoverlay');
-      ctx.globalAlpha = al * fadeOutHit;
-      skinDraw(hc, tinted(hc, rgb), px, py, r);
-      if (ho) skinDraw(ho, null, px, py, r);
-      if (n.n && S('numerosNotas', true)) skinNumber(n.n, px, py, r);
-      const ac = skinImg('approachcircle');
-      if (now < n.t && ac) skinDraw(ac, tinted(ac, rgb), px, py, r, 1 + 3 * (n.t - now) / pre);
-      continue;
-    }
-    ctx.globalAlpha = al * fadeOutHit;
-    const nc = useColors ? `rgb(${comboRGB(n).join(',')})` : col;
-    ctx.fillStyle = nc; ctx.globalAlpha = al * fadeOutHit * (useColors ? 0.9 : 0.55); ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = al * fadeOutHit; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw; ctx.stroke();
-    if (useColors && n.n && S('numerosNotas', true) && r >= 6) {
-      ctx.fillStyle = '#fff'; ctx.font = font(r * 1.05, '800'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = Math.max(1, r * 0.12); ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(String(n.n), px, py + r * 0.06); ctx.fillText(String(n.n), px, py + r * 0.06);
-      ctx.textAlign = 'left';
-    }
-    // Círculo de aproximación: se cierra justo en el momento de tocar
-    if (now < n.t) {
-      const ar = r * (1 + 3 * (n.t - now) / pre);
-      ctx.strokeStyle = nc; ctx.lineWidth = lw * 1.2; ctx.beginPath(); ctx.arc(px, py, ar, 0, Math.PI * 2); ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
-
-// ---------- Mapa de calor suave
-// Paletas: [posición 0..1, [r,g,b]]. Ninguna usa rojo puro, para que los miss resalten encima.
-const PALETTES = {
-  frio:   [[0, [20, 40, 120]], [0.35, [0, 150, 220]], [0.7, [80, 230, 220]], [1, [255, 255, 255]]],
-  fuego:  [[0, [60, 20, 110]], [0.4, [190, 60, 160]], [0.75, [255, 160, 60]], [1, [255, 245, 170]]],
-  verde:  [[0, [10, 60, 40]], [0.4, [20, 160, 90]], [0.75, [150, 235, 120]], [1, [245, 255, 220]]],
-  mono:   [[0, [60, 60, 70]], [1, [255, 255, 255]]],
-};
-function paletteLUT(name) {
-  const stops = PALETTES[name] || PALETTES.fuego, lut = new Uint8ClampedArray(256 * 3);
-  for (let i = 0; i < 256; i++) {
-    const v = i / 255; let j = 0;
-    while (j < stops.length - 2 && v > stops[j + 1][0]) j++;
-    const [a, ca] = stops[j], [b, cb] = stops[j + 1], t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-    for (let c = 0; c < 3; c++) lut[i * 3 + c] = ca[c] + (cb[c] - ca[c]) * t;
-  }
-  return lut;
-}
-
-let ZOOM = 1, VIEW = { vx: 0, vy: 0, z: 1 };
-// Zona a mostrar con zoom: área activa + zona usada + miss, con un margen
-function resultsView(r) {
-  // Por defecto se enfoca en donde jugaste (zona usada + miss); el borde del área queda como referencia
-  const pts = [[r.used.x0, r.used.y0], [r.used.x1, r.used.y1]];
-  if (S('zoomIncluirArea', false) && cfg.corners) pts.push(...cfg.corners);
-  for (const mi of r.misses) { if (mi.obj) pts.push(mi.obj); if (mi.pen) pts.push(mi.pen); }
-  let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
-  let y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
-  const pad = Math.max(x1 - x0, y1 - y0) * 0.18 + 3;
-  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
-  x1 = Math.min(cfg.full.w, x1 + pad); y1 = Math.min(cfg.full.h, y1 + pad);
-  return { x: x0, y: y0, w: Math.max(5, x1 - x0), h: Math.max(5, y1 - y0) };
-}
-
-let heatCache = { key: null, canvas: null };
-function heatCanvas(r, k) {
-  const pal = S('paletaCalor', 'fuego'), soft = S('suavizadoCalor', 1.5), op = S('opacidadCalor', 0.75);
-  const key = [r.date, r.title, r.samples, k, pal, soft, op, cfg.full.w, cfg.full.h].join('|');
-  if (heatCache.key === key) return heatCache.canvas;
-  // 1) Densidad: cuántas muestras cayeron en cada celda de 1 mm, difuminada con un desenfoque gaussiano
-  const C = r.cols, R = r.rows, sigma = Math.max(0.5, soft / r.cellMm);
-  let dens = Float32Array.from(r.grid);
-  const rad = Math.ceil(sigma * 3), ker = [];
-  let ks = 0; for (let i = -rad; i <= rad; i++) { const v = Math.exp(-(i * i) / (2 * sigma * sigma)); ker.push(v); ks += v; }
-  for (let i = 0; i < ker.length; i++) ker[i] /= ks;
-  const tmp = new Float32Array(C * R);
-  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {        // horizontal
-    let acc = 0; for (let i = -rad; i <= rad; i++) { const xx = x + i; if (xx >= 0 && xx < C) acc += dens[y * C + xx] * ker[i + rad]; }
-    tmp[y * C + x] = acc;
-  }
-  const out = new Float32Array(C * R); let max = 0;
-  for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {        // vertical
-    let acc = 0; for (let i = -rad; i <= rad; i++) { const yy = y + i; if (yy >= 0 && yy < R) acc += tmp[yy * C + x] * ker[i + rad]; }
-    out[y * C + x] = acc; if (acc > max) max = acc;
-  }
-  // 2) Colorear: cada celda un píxel; luego se amplía con suavizado
-  const c = document.createElement('canvas'); c.width = C; c.height = R;
-  const g = c.getContext('2d'), img = g.createImageData(C, R), d = img.data, lut = paletteLUT(pal);
-  for (let i = 0; i < C * R; i++) {
-    const v = max > 0 ? Math.pow(out[i] / max, 0.6) : 0;     // gamma: que lo poco usado también se vea
-    if (v < 0.06) continue;
-    const li = Math.round(v * 255) * 3;
-    d[i * 4] = lut[li]; d[i * 4 + 1] = lut[li + 1]; d[i * 4 + 2] = lut[li + 2];
-    d[i * 4 + 3] = Math.round(255 * op * Math.min(1, 0.15 + v * 0.9));
-  }
-  g.putImageData(img, 0, 0);
-  heatCache = { key, canvas: c };
-  return c;
-}
-
-function drawResults(tx, k) {
-  const r = session.summary, m = 0;
-  if (S('mostrarCalor', true)) {
-    const W = cfg.full.w * k, H = cfg.full.h * k;
-    ctx.save(); roundRect(m, m, W, H, Math.min(W, H) * S('radioEsquinas', 4) / 100); ctx.clip();
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(heatCanvas(r, k), m, m, r.cols * r.cellMm * k, r.rows * r.cellMm * k); ctx.restore();
-  }
-
-  // Zona usada de verdad (95% del movimiento)
-  if (S('mostrarZonaUsada', true)) {
-    const u = r.used;
-    ctx.save(); ctx.setLineDash([6 * UI() / ZOOM, 4 * UI() / ZOOM]); ctx.lineWidth = 1.5 * UI() / ZOOM; ctx.strokeStyle = S('colorZonaUsada', '#ffffffaa');
-    ctx.strokeRect(tx(u.x0), tx(u.y0), u.w * k, u.h * k); ctx.restore();
-  }
-
-  // Misses: aro = dónde estaba el círculo, X = dónde estaba tu lápiz. Con borde oscuro y brillo para que se vean sobre todo.
-  if (S('mostrarMisses', true)) {
-    const u = UI(), Z = ZOOM, col = S('colorMiss', '#ff2d55'), rr = Math.max(6, S('tamanoMiss', 8) * u) / Z, glow = S('brilloMisses', true);
-    const shape = (fn, lw) => {
-      ctx.lineCap = 'round';
-      ctx.lineWidth = (lw + 3) * u / Z; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 0; fn(); ctx.stroke();
-      ctx.lineWidth = lw * u / Z; ctx.strokeStyle = col; if (glow) { ctx.shadowColor = col; ctx.shadowBlur = 8 * u; } fn(); ctx.stroke();
-      ctx.shadowBlur = 0;
-    };
-    ctx.save();
-    for (const mi of r.misses) {
-      if (mi.obj && mi.pen && S('lineasMisses', true)) {
-        ctx.save(); ctx.setLineDash([4 / Z, 3 / Z]); ctx.globalAlpha = 0.85;
-        shape(() => { ctx.beginPath(); ctx.moveTo(tx(mi.obj[0]), tx(mi.obj[1])); ctx.lineTo(tx(mi.pen[0]), tx(mi.pen[1])); }, 1.5);
-        ctx.restore();
-      }
-    }
-    for (const mi of r.misses) {
-      if (mi.obj) {
-        const x = tx(mi.obj[0]), y = tx(mi.obj[1]);
-        shape(() => { ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); }, 2.5);
-        ctx.fillStyle = col; ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-      }
-      if (mi.pen) {
-        const x = tx(mi.pen[0]), y = tx(mi.pen[1]), d = rr * 0.65;
-        shape(() => { ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); }, 2.5);
-      }
-    }
-    ctx.restore();
-  }
-}
-
-// Diana: cada punto es un hit, relativo al centro del círculo (el aro grande es el borde del círculo)
-function drawDartboard(aim, m, W, H, fixed) {
-  const size = fixed ? Math.round(fixed.size) : Math.round(Math.min(W, H) * S('tamanoDiana', 0.42)), pad = 8 * UI();
-  let pos = S('posicionDiana', 'auto');
-  const k = LAY.k, toC = (p) => [m + VIEW.z * (p[0] - VIEW.vx) * k, m + VIEW.z * (p[1] - VIEW.vy) * k];
-  const corner = (p) => [p.endsWith('derecha') ? m + W - size - pad : m + pad, p.startsWith('abajo') ? m + H - size - pad : m + pad];
-  if (!fixed && pos === 'auto') {
-    // La esquina que tape menos miss y menos zona usada
-    const r = session.summary, pts = [];
-    for (const mi of r.misses) { if (mi.obj) pts.push(toC(mi.obj)); if (mi.pen) pts.push(toC(mi.pen)); }
-    const u = r.used, uc = [toC([u.x0, u.y0]), toC([u.x1, u.y1])];
-    let best = null;
-    for (const p of ['arriba-derecha', 'abajo-derecha', 'arriba-izquierda', 'abajo-izquierda']) {
-      const [cx0, cy0] = corner(p);
-      let cost = pts.filter(q => q[0] > cx0 - 6 && q[0] < cx0 + size + 6 && q[1] > cy0 - 6 && q[1] < cy0 + size + 6).length * 1000;
-      const ox = Math.max(0, Math.min(cx0 + size, uc[1][0]) - Math.max(cx0, uc[0][0])), oy = Math.max(0, Math.min(cy0 + size, uc[1][1]) - Math.max(cy0, uc[0][1]));
-      cost += ox * oy;
-      if (!best || cost < best[0]) best = [cost, p];
-    }
-    pos = best[1];
-  }
-  const [x0, y0] = fixed ? [fixed.x, fixed.y] : corner(pos);
-  const cx = x0 + size / 2, cy = y0 + size / 2, R = size / 2 - 4, unit = R / 1.6;   // se ve hasta 1.6 radios
-  ctx.save();
-  ctx.fillStyle = 'rgba(10,10,16,0.78)'; ctx.beginPath(); ctx.arc(cx, cy, R + 3, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
-  ctx.beginPath(); ctx.arc(cx, cy, unit * 0.5, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#ffffffaa'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, unit, 0, Math.PI * 2); ctx.stroke();
-  const ptCol = S('colorPuntosDiana', '#ffd166'), r = Math.max(2, size / 75);
-  for (const [px, py] of aim.points) {
-    const d = Math.hypot(px, py), k = d > 1.55 ? 1.55 / d : 1;
-    ctx.globalAlpha = d > 1 ? 0.45 : 0.8;
-    ctx.fillStyle = d > 1 ? S('colorMiss', '#ff2d55') : ptCol;
-    ctx.beginPath(); ctx.arc(cx + px * k * unit, cy + py * k * unit, r, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  // Flecha del desvío promedio (hacia dónde tiendes)
-  const bx = aim.biasMm[0] / aim.radiusMm, by = aim.biasMm[1] / aim.radiusMm;
-  const ex = cx + bx * unit, ey = cy + by * unit;
-  ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#ffffff'; ctx.lineWidth = Math.max(2, size / 60);
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
-  ctx.beginPath(); ctx.arc(ex, ey, Math.max(3, size / 45), 0, Math.PI * 2); ctx.fill();
-  // Desvío en texto corto, abajo de la diana: p. ej. "→ 0.4 mm"
-  const arrow = (Math.abs(bx) + Math.abs(by)) < 0.02 ? I18N.tr('centrado') :
-    `${['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][Math.round(((Math.atan2(aim.biasMm[1], aim.biasMm[0]) + 2 * Math.PI) % (2 * Math.PI)) / (Math.PI / 4)) % 8]} ${Math.hypot(...aim.biasMm).toFixed(1)} mm`;
-  ctx.font = font(Math.max(15, size / 8.5), '700'); ctx.textBaseline = 'bottom'; ctx.textAlign = 'center';
-  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(arrow, cx, y0 + size - 2);
-  ctx.fillStyle = '#fff'; ctx.fillText(arrow, cx, y0 + size - 2);
-  ctx.restore();
-}
-
-function dirText(dx, dy) {
-  const parts = [];
-  if (Math.abs(dx) >= 0.05) parts.push(`${Math.abs(dx).toFixed(1)} mm a la ${dx > 0 ? 'derecha' : 'izquierda'}`);
-  if (Math.abs(dy) >= 0.05) parts.push(`${Math.abs(dy).toFixed(1)} mm ${dy > 0 ? 'abajo' : 'arriba'}`);
-  return parts.length ? 'tiendes a pegar ' + parts.join(' y ') : 'sin desvío: le pegas centrado';
 }
 
 // Texto recortado con "…" si no entra
@@ -743,84 +236,6 @@ function marqueeText(t, x, y, maxW, opts = {}) {
   ctx.drawImage(oc, x, top);
 }
 
-// Color de las estrellas como en osu! (azul → verde → amarillo → rojo → violeta → negro)
-const STAR_STOPS = [[0.1, [66, 144, 251]], [1.25, [79, 192, 255]], [2, [79, 255, 213]], [2.5, [124, 255, 79]], [3.3, [246, 240, 92]],
-  [4.2, [255, 128, 104]], [4.9, [255, 78, 111]], [5.8, [198, 69, 184]], [6.7, [101, 99, 222]], [7.7, [24, 21, 142]], [9, [0, 0, 0]]];
-function starColor(v) {
-  if (v <= STAR_STOPS[0][0]) return 'rgb(170,170,170)';
-  for (let i = 1; i < STAR_STOPS.length; i++) {
-    const [b, cb] = STAR_STOPS[i], [a, ca] = STAR_STOPS[i - 1];
-    if (v <= b) { const t = (v - a) / (b - a); return `rgb(${ca.map((c, j) => Math.round(c + (cb[j] - c) * t)).join(',')})`; }
-  }
-  return 'rgb(0,0,0)';
-}
-// Chips con estrellas y BPM, y después CS/AR/OD/HP mientras entren
-function drawMapRow(mi, x, y, xMax, h) {
-  ctx.save(); ctx.textBaseline = 'middle';
-  const f = h * 0.68, cy = y + h / 2, padX = h * 0.4, gap = h * 0.35;
-  const chip = (txt, bg, fg, bold = '800') => {
-    ctx.font = font(f, bold); const w = ctx.measureText(txt).width + padX * 2;
-    if (x + w > xMax) return false;
-    roundRect(x, y, w, h, h / 2); ctx.fillStyle = bg; ctx.fill();
-    ctx.fillStyle = fg; ctx.fillText(txt, x + padX, cy + 1); x += w + gap; return true;
-  };
-  if (mi.stars) chip(`★ ${mi.stars.toFixed(2)}`, starColor(mi.stars), mi.stars >= 6.5 ? '#ffd966' : '#14141a');
-  if (mi.bpm) {
-    const range = mi.bpmMin && mi.bpmMax && Math.round(mi.bpmMin) !== Math.round(mi.bpmMax) ? ` (${Math.round(mi.bpmMin)}–${Math.round(mi.bpmMax)})` : '';
-    chip(`${Math.round(mi.bpm)} BPM${range}`, 'rgba(255,255,255,0.14)', '#ffffff') || chip(`${Math.round(mi.bpm)} BPM`, 'rgba(255,255,255,0.14)', '#ffffff');
-  }
-  if (S('mostrarCsArOdHp', true)) {
-    for (const k of ['cs', 'ar', 'od', 'hp']) {
-      if (mi[k] == null) continue;
-      ctx.font = font(f * 0.9, '700'); const kw = ctx.measureText(k.toUpperCase()).width;
-      ctx.font = font(f, '700'); const vv = String(+mi[k].toFixed(1)), vw = ctx.measureText(vv).width;
-      if (x + kw + f * 0.25 + vw > xMax) break;
-      ctx.font = font(f * 0.9, '700'); ctx.fillStyle = S('colorTexto', '#ffffff'); ctx.globalAlpha = 0.55; ctx.fillText(k.toUpperCase(), x, cy + 1);
-      ctx.globalAlpha = 1; ctx.font = font(f, '700'); ctx.fillText(vv, x + kw + f * 0.25, cy + 1);
-      x += kw + f * 0.25 + vw + gap * 1.4;
-    }
-  }
-  ctx.restore();
-}
-
-// x300 / x100 / x50 al lado del número de miss: tres filas con el color de cada juicio, como en osu!
-const HIT_COLORS = { '300': '#5ec8ff', '100': '#7be08a', '50': '#ffc94d' };
-function drawHits(h, x0, y0, xMax, num, lab) {
-  const rows = ['300', '100', '50'], gap = num * 0.35;
-  let f = Math.min(num / 3 * 0.86, lab * 1.15);
-  const widest = () => { ctx.font = font(f, '800'); const a = ctx.measureText('300').width; ctx.font = font(f, '700');
-    return a + f * 0.45 + Math.max(...rows.map(k => ctx.measureText(String(h[k] ?? 0)).width)); };
-  while (f > 9 && x0 + gap + widest() > xMax) f -= 0.5;
-  if (f <= 9) return drawHitsRow(h, x0 + gap, y0 + num / 2, xMax, clamp(num * 0.42, 11, lab * 1.1));
-  const x = x0 + gap, rowH = num / 3, keyW = (ctx.font = font(f, '800'), ctx.measureText('300').width);
-  ctx.save(); ctx.textBaseline = 'middle';
-  // Línea fina que separa los hits del número grande
-  ctx.fillStyle = '#ffffff22'; ctx.fillRect(x - gap * 0.5, y0 + num * 0.08, 1, num * 0.84);
-  rows.forEach((k, i) => {
-    const y = y0 + rowH * (i + 0.5) + num * 0.04;
-    ctx.font = font(f, '800'); ctx.fillStyle = HIT_COLORS[k]; ctx.fillText(k, x, y);
-    ctx.font = font(f, '700'); ctx.fillStyle = S('colorTexto', '#ffffff'); ctx.globalAlpha = 0.92;
-    ctx.fillText(String(h[k] ?? 0), x + keyW + f * 0.45, y); ctx.globalAlpha = 1;
-  });
-  ctx.restore();
-}
-
-// Variante en una fila ("300 512  100 31  50 3") para paneles bajos y anchos
-function drawHitsRow(h, x, cy, xMax, f) {
-  const parts = ['300', '100', '50'];
-  const measure = ff => { let w = 0; for (const k of parts) { ctx.font = font(ff, '800'); w += ctx.measureText(k).width + ff * 0.3;
-    ctx.font = font(ff, '700'); w += ctx.measureText(String(h[k] ?? 0)).width + ff * 0.9; } return w; };
-  while (f > 9 && x + measure(f) > xMax) f -= 0.5;
-  if (f <= 9) return;
-  ctx.save(); ctx.textBaseline = 'middle';
-  for (const k of parts) {
-    ctx.font = font(f, '800'); ctx.fillStyle = HIT_COLORS[k]; ctx.fillText(k, x, cy); x += ctx.measureText(k).width + f * 0.3;
-    ctx.font = font(f, '700'); ctx.fillStyle = S('colorTexto', '#ffffff'); const v = String(h[k] ?? 0); ctx.fillText(v, x, cy); x += ctx.measureText(v).width + f * 0.9;
-  }
-  ctx.restore();
-}
-
-// Línea de medidas: corta y grande
 function drawInfoLine(R) {
   const a = cfg.area, rot = cfg.driver === 'otd' ? -a.rot : a.rot;
   const big = clamp(R.h * 0.78, 18, 40), small = clamp(big * 0.6, 13, 20);
@@ -836,7 +251,7 @@ function drawInfoLine(R) {
     if (S('mostrarModelo', true) && cfg.tabletName) sub = cfg.tabletName + ' · ' + sub;
     ctx.font = font(small, '500'); subW = ctx.measureText(sub).width; ctx.font = font(big, '700');
   }
-  const minX = LAY.tab && R.maxX !== canvas.width ? R.x : 4, maxX = (R.maxX ?? canvas.width) - 4;
+  const minX = 4, maxX = canvas.width - 4;
   // Centrado debajo de la tableta (o a la izquierda si se eligió así)
   let x = R.x;
   if (S('alineacionTexto', 'centro') === 'centro' && LAY.tab) {
@@ -852,149 +267,36 @@ function drawInfoLine(R) {
   ctx.restore();
 }
 
-// Panel de resultados: título + datos grandes, en la grilla que mejor entre (1x4, 2x2 o 4x1)
-function drawResultsPanel(P) {
-  const r = panelData(), e = EUI();
-  ctx.save();
-  roundRect(P.x, P.y, P.w, P.h, clamp(Math.min(P.w, P.h) * 0.06, 6, 14)); ctx.fillStyle = S('fondoPanel', 'rgba(16,16,22,0.9)'); ctx.fill();
-  // Fondo del mapa (como el overlay de BTMC): la imagen del beatmap, desenfocada y oscurecida para que se lean los números
-  const bgi = S('imagenPanel', '') ? img(S('imagenPanel', '')) : (S('fondoMapa', true) && r.bg ? img(r.bg) : null);
-  if (bgi) {
-    ctx.save(); ctx.clip();
-    const blur = S('desenfoqueFondo', 3);
-    if (blur > 0) ctx.filter = `blur(${blur}px)`;
-    drawFit(bgi, P.x - blur * 2, P.y - blur * 2, P.w + blur * 4, P.h + blur * 4, 'cubrir');
-    ctx.filter = 'none';
-    const dark = S('oscurecerFondo', 0.62), g = ctx.createLinearGradient(0, P.y, 0, P.y + P.h);
-    g.addColorStop(0, `rgba(10,10,16,${Math.min(1, dark + 0.1)})`); g.addColorStop(1, `rgba(10,10,16,${dark})`);
-    ctx.fillStyle = g; ctx.fillRect(P.x, P.y, P.w, P.h);
-    ctx.restore();
-  }
-  const pad = clamp(Math.min(P.w, P.h) * 0.07, 8, 18);
-  // Título
-  const titleF = clamp(Math.min(P.w / 22, P.h / 7), 15, 26) * e;
-  const tag = I18N.tr(r.ajeno ? 'REPETICIÓN' : { fallada: 'FALLASTE', abandonada: 'SALISTE' }[r.resultado]);
-  let tx0 = P.x + pad; const ty = P.y + pad;
-  ctx.textBaseline = 'top';
-  if (tag) {
-    ctx.font = font(titleF * 0.85, '800'); const tw = ctx.measureText(tag).width + titleF * 0.7;
-    roundRect(tx0, ty - titleF * 0.08, tw, titleF * 1.25, titleF * 0.3); ctx.fillStyle = S('colorMiss', '#ff2d55'); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(tag, tx0 + titleF * 0.35, ty + titleF * 0.12); tx0 += tw + titleF * 0.45;
-  }
-  ctx.font = font(titleF, '600'); ctx.fillStyle = S('colorTexto', '#ffffffee');
-  marqueeText(`${r.title}${r.mods ? '  +' + r.mods : ''}`, tx0, ty, P.x + P.w - pad - tx0);
 
-  // Los datos están siempre (en 0 al empezar) para que nada aparezca de golpe y corra a los demás
-  const showPrec = S('mostrarPrecision', true), a = showPrec ? (r.aim || null) : null;
-  const zeroHits = { '300': 0, '100': 0, '50': 0, '0': 0 };
-  // Mapa nuevo: los números arrancan de su valor sin animar desde el mapa anterior
-  if (TW._title !== r.title) { for (const k in TW) delete TW[k]; TW._title = r.title; }
-  const T = (k, v) => tween('p:' + k, v);
-  const stats = [
-    { v: String(r.hits ? r.hits['0'] : r.misses.length), l: 'miss', c: (r.hits ? r.hits['0'] : r.misses.length) ? S('colorMiss', '#ff2d55') : '#7be08a', hits: S('mostrarHits', true) ? (r.hits || (r.live ? zeroHits : null)) : null },
-    showPrec ? { v: `${T('in', a ? a.insidePct : 0).toFixed(0)}%`, l: I18N.tr('dentro del círculo'), c: S('colorPuntosDiana', '#ffd166') } : null,
-    showPrec && (a || r.live || r.missDistAvg == null) ? { v: T('err', a ? a.avgMm : 0).toFixed(1), unit: 'mm', l: I18N.tr('error de aim') }
-      : (r.missDistAvg != null ? { v: r.missDistAvg.toFixed(1), unit: 'mm', l: I18N.tr('miss del círculo') } : null),
-    { v: `${T('used', r.usedPct || 0).toFixed(0)}%`, l: I18N.tr('del área usada') },
-  ].filter(Boolean);
-  // Elegir la grilla que deja los números más grandes
-  // Fila con los datos del mapa: estrellas, BPM y CS/AR/OD/HP
-  const mi = r.map || {};
-  let rowH = 0;
-  if (S('mostrarDatosMapa', true) && (mi.stars || mi.bpm)) {
-    const ch = clamp(titleF * 0.95, 14, 24) * 1;
-    if (P.h > ch * 7) { drawMapRow(mi, P.x + pad, ty + titleF * 1.45, P.x + P.w - pad, ch); rowH = ch * 1.35; }
-  }
-  const gx = P.x + pad, gy = ty + titleF * 1.6 + rowH, gw = P.w - 2 * pad, gh = P.y + P.h - pad - gy;
-  let best = null;
-  for (const cols of [1, 2, 4]) {
-    if (cols > stats.length) continue;
-    const rows = Math.ceil(stats.length / cols), cw = gw / cols, ch = gh / rows;
-    const num = Math.min(ch * 0.55, cw * 0.36), lab = clamp(clamp(num, 26, 72) * e * 0.4, 14, 24);
-    // Si alguna etiqueta no entra completa, esta grilla pierde puntos
-    ctx.font = font(lab, '600');
-    const cut = stats.some(st => ctx.measureText(st.l).width > cw * 0.92);
-    const score = num * (cut ? 0.7 : 1);
-    if (!best || score > best.score) best = { cols, rows, cw, ch, num, score };
-  }
-  const num = clamp(best.num, 26, 72) * e, lab = clamp(num * 0.4, 14, 24);
-  // En una sola fila la celda de miss es más ancha para que entren los 300/100/50
-  const oneRow = best.cols === stats.length;
-  const wts = stats.map(st => oneRow && st.hits ? 1.6 : 1), wsum = wts.reduce((x, y) => x + y, 0);
-  const colX = [], colW = [];
-  wts.reduce((acc, w, i) => { colX[i] = acc; colW[i] = oneRow ? gw * w / wsum : best.cw; return acc + colW[i]; }, 0);
-  stats.forEach((st, i) => {
-    const c = i % best.cols, rw = Math.floor(i / best.cols);
-    const cw = oneRow ? colW[i] : best.cw;
-    const cx = gx + (oneRow ? colX[i] : c * best.cw), cy = gy + rw * best.ch;
-    if (c) { ctx.fillStyle = '#ffffff22'; ctx.fillRect(cx - 1, cy + best.ch * 0.12, 1, best.ch * 0.76); }
-    const ix = cx + (c ? cw * 0.06 : 0), blockH = num + lab * 1.25, iy = cy + (best.ch - blockH) / 2;
-    ctx.font = font(num, '800'); ctx.fillStyle = st.c || S('colorTexto', '#ffffff');
-    ctx.fillText(st.v, ix, iy);
-    if (st.unit) { const vw = ctx.measureText(st.v).width; ctx.font = font(num * 0.45, '700'); ctx.fillText(st.unit, ix + vw + num * 0.08, iy + num * 0.45); }
-    ctx.font = font(lab, '600'); ctx.fillStyle = S('colorTexto', '#ffffff'); ctx.globalAlpha = 0.78;
-    ctx.fillText(fitText(st.l, cw * 0.92), ix, iy + num * 1.08); ctx.globalAlpha = 1;
-    if (st.hits) { ctx.font = font(num, '800'); drawHits(st.hits, ix + ctx.measureText(st.v).width, iy, cx + cw * 0.95, num, lab); }
-  });
-  ctx.restore();
-}
-
-// Mensajes: config y lápiz llegan de mimic.exe (/events); session, notes, hits y clock, de juego.js (tosu)
+// Mensajes de mimic.exe: config (área, tableta, estilo) y lápiz
 function connect() {
-  const es = new EventSource(MimicGame.MIMIC + '/events');
-  es.onmessage = ev => {
-    const d = JSON.parse(ev.data);
-    if (d.type === 'config') MimicGame.setConfig(d);
-    else if (d.type === 'pen') MimicGame.pen(d);
-    onData(d);
-  };
+  const es = new EventSource(MIMIC + '/events');
+  es.onmessage = ev => onData(JSON.parse(ev.data));
   es.onerror = () => { aviso.style.display = 'block'; aviso.textContent = I18N.tr('Sin conexión con mimic (¿está abierta la app?)'); };
   es.onopen = () => { if (aviso.textContent.startsWith('Sin conexión') || aviso.textContent.startsWith('No connection')) aviso.style.display = 'none'; };
-  MimicGame.start(onData);
 }
 function onData(d) {
-  {
-    if (d.type === 'config') {
-      style = d.style || {}; I18N.setLang(style.idioma || 'auto');
-      cfg = d.config;
-      aviso.style.display = d.error ? 'block' : 'none';
-      aviso.textContent = d.error || '';
-      trail = [];
-      resize();
-    } else if (d.type === 'session') {
-      loadSkin(d.skinInfo || null);
-      if (params.get('prueba') === 'resultados') return;
-      session = d;
-      resize();
-    } else if (d.type === 'notes') {
-      NOTES = d.notes ? d : null;
-    } else if (d.type === 'hits') {
-      // Al instante: miss y 300/100/50 sin esperar el resto de los datos en vivo
-      if (session && session.live) session.live = { ...session.live, hits: d.hits };
-    } else if (d.type === 'clock') {
-      CLOCK = d;
-    } else if (d.type === 'pen') {
-      pen = d;
-      if (d.range === false) { trail = []; return; }
-      trail.push({ x: d.x, y: d.y });
-      const max = S('estela', 25);
-      while (trail.length > max) trail.shift();
-    }
+  if (d.type === 'config') {
+    style = d.style || {}; I18N.setLang(style.idioma || 'auto');
+    cfg = d.config;
+    aviso.style.display = d.error ? 'block' : 'none';
+    aviso.textContent = d.error || '';
+    trail = [];
+  } else if (d.type === 'pen') {
+    pen = d;
+    if (d.range === false) { trail = []; return; }
+    trail.push({ x: d.x, y: d.y });
+    const max = S('estela', 25);
+    while (trail.length > max) trail.shift();
   }
 }
 // Vista previa desde la página de personalización (sin guardar)
 window.addEventListener('message', e => {
   if (e.origin !== location.origin || !e.data) return;
-  if (e.data.type === 'previewStyle') { style = e.data.style || {}; I18N.setLang(style.idioma || 'auto'); resize(); }
-  if (e.data.type === 'previewSession') { session = e.data.session; resize(); }
+  if (e.data.type === 'previewStyle') { style = e.data.style || {}; I18N.setLang(style.idioma || 'auto'); }
 });
 connect();
-draw();
-// ?prueba=resultados: muestra siempre el resumen de la última partida (para acomodar el overlay en OBS)
-if (params.get('prueba') === 'resultados') {
-  const load = () => fetch(MimicGame.MIMIC + '/api/ultima-sesion').then(r => r.json()).then(d => { session = { type: 'session', show: true, summary: d.summary }; });
-  load(); setInterval(load, 5000);
-}
+requestAnimationFrame(draw);
 </script>
 </body>
 </html>

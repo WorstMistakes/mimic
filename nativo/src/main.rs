@@ -11,7 +11,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
-mod counter;
 mod detect;
 mod driver;
 mod http;
@@ -19,7 +18,6 @@ mod input;
 mod paths;
 mod settings;
 mod state;
-mod tosu;
 #[cfg(windows)]
 mod tray;
 
@@ -92,11 +90,6 @@ fn main() {
     {
         let st = st.clone();
         std::thread::spawn(move || input::detect_bg(st));
-    }
-
-    {
-        let st = st.clone();
-        std::thread::spawn(move || counter::keep_installed(st));
     }
 
     // Primera vez: se abre Personalizar para que se vea que arrancó
